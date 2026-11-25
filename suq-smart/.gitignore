@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+build/
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+*.log
+.DS_Store
+android/app/build/
+android/.gradle/
