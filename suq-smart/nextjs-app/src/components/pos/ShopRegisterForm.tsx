@@ -1,23 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Store, KeyRound } from 'lucide-react';
-import { Language } from '@/types/pos';
+import { Store, KeyRound, Loader2 } from 'lucide-react';
+import { Language, ShopProfile } from '@/types/pos';
 import { t } from '@/i18n/translations';
-import { isValidEtPhone, sanitizeEtPhone } from '@/utils/creditPdf';
-
-export interface ShopProfile {
-  shopName: string;
-  ownerName: string;
-  ownerPhone: string;
-  subCity: string;
-  referralCode: string;
-  referredBy?: string;
-}
+import { isValidEtPhone, sanitizeEtPhone } from '@/utils/phoneEt';
+import { makeUuid } from '@/db/syncEngine';
 
 interface ShopRegisterFormProps {
   lang: Language;
-  onCompleteRegistration: (shop: ShopProfile, ownerPin: string) => void;
+  onCompleteRegistration: (shop: ShopProfile, ownerPin: string) => Promise<void> | void;
 }
 
 const REG_ERR: Record<Language, { shop: string; phone: string; pin: string }> = {
@@ -33,43 +25,59 @@ export function ShopRegisterForm({ lang, onCompleteRegistration }: ShopRegisterF
   const [ownerPhone, setOwnerPhone] = useState('');
   const [pin, setPin] = useState('');
   const [referredBy, setReferredBy] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const errCopy = REG_ERR[lang];
 
-  const handleSubmit = () => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError(null);
     if (!shopName.trim()) { setError(errCopy.shop); return; }
     if (!isValidEtPhone(ownerPhone)) { setError(errCopy.phone); return; }
     if (!/^\d{4}$/.test(pin)) { setError(errCopy.pin); return; }
 
-    const cleanPhone = sanitizeEtPhone(ownerPhone.trim());
-    const prefix = shopName.trim().slice(0, 4).toUpperCase().replace(/[^A-Z]/g, 'SUQ');
-    const code = `${prefix}-${Math.floor(100 + Math.random() * 900)}`;
-    onCompleteRegistration(
-      { shopName: shopName.trim(), ownerName: 'Owner', ownerPhone: cleanPhone, subCity: subCity.trim() || 'Addis Ababa', referralCode: code, referredBy: referredBy.trim().toUpperCase() || undefined },
-      pin
-    );
+    setSubmitting(true);
+    try {
+      const cleanPhone = sanitizeEtPhone(ownerPhone.trim());
+      const prefix = shopName.trim().slice(0, 4).toUpperCase().replace(/[^A-Z]/g, '') || 'SUQ';
+      const code = `${prefix}-${Math.floor(100 + Math.random() * 900)}`;
+      await onCompleteRegistration(
+        {
+          id: makeUuid(),
+          shopName: shopName.trim(),
+          ownerName: 'Owner',
+          ownerPhone: cleanPhone,
+          subCity: subCity.trim() || 'Addis Ababa',
+          referralCode: code,
+          referredBy: referredBy.trim().toUpperCase() || undefined,
+        },
+        pin
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="space-y-3 rounded-3xl bg-white p-5 shadow-md border border-slate-200 text-slate-900">
+    <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3 rounded-3xl bg-white p-5 shadow-md border border-slate-200 text-slate-900">
       <div className="flex items-center gap-2 text-emerald-700 font-extrabold text-sm">
-        <Store className="h-5 w-5" />
+        <Store className="h-5 w-5 shrink-0" />
         <span>{t(lang, 'registerShopTitle')}</span>
       </div>
-      <input type="text" placeholder={t(lang, 'shopNamePh')} value={shopName} onChange={(e) => { setError(null); setShopName(e.target.value); }} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold" />
-      <input type="text" placeholder={t(lang, 'subCityPh')} value={subCity} onChange={(e) => setSubCity(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-      <input type="tel" maxLength={13} placeholder="09... / 07..." value={ownerPhone} onChange={(e) => { setError(null); setOwnerPhone(sanitizeEtPhone(e.target.value)); }} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+      <input type="text" placeholder={t(lang, 'shopNamePh')} value={shopName} onChange={(e) => { setError(null); setShopName(e.target.value); }} className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold" />
+      <input type="text" placeholder={t(lang, 'subCityPh')} value={subCity} onChange={(e) => setSubCity(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+      <input type="tel" maxLength={13} placeholder="09... / 07..." value={ownerPhone} onChange={(e) => { setError(null); setOwnerPhone(sanitizeEtPhone(e.target.value)); }} className="w-full min-h-[42px] rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
       <div className="relative">
-        <KeyRound className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-        <input type="password" inputMode="numeric" maxLength={4} placeholder={t(lang, 'createOwnerPinPh')} value={pin} onChange={(e) => { setError(null); setPin(e.target.value.replace(/\D/g, '')); }} className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm font-extrabold tracking-widest" />
+        <KeyRound className="absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+        <input type="password" inputMode="numeric" maxLength={4} placeholder={t(lang, 'createOwnerPinPh')} value={pin} onChange={(e) => { setError(null); setPin(e.target.value.replace(/\D/g, '')); }} className="w-full min-h-[42px] rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-sm font-extrabold tracking-widest" />
       </div>
       <input type="text" placeholder={t(lang, 'referralCodePh')} value={referredBy} onChange={(e) => setReferredBy(e.target.value)} className="w-full rounded-xl border border-dashed border-amber-400 bg-amber-50/40 px-3 py-2 text-xs" />
-      {error && <p className="text-xs font-bold text-rose-600">{error}</p>}
-      <button type="button" onClick={handleSubmit} className="w-full rounded-2xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm active:scale-95">
-        {t(lang, 'startTrialBtn')}
+      {error && <p className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700">{error}</p>}
+      <button type="submit" disabled={submitting} className="flex w-full min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm active:scale-[0.99] disabled:opacity-60">
+        {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+        <span>{t(lang, 'startTrialBtn')}</span>
       </button>
-    </div>
+    </form>
   );
 }

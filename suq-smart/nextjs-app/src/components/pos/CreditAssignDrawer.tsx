@@ -5,7 +5,7 @@ import { UserPlus, UserCheck, Users } from 'lucide-react';
 import { Customer, Language } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName, matchesBilingual } from '@/utils/ethiopicScript';
-import { calcCustomerSplit, isValidEtPhone, sanitizeEtPhone } from '@/utils/creditPdf';
+import { calcCustomerSplit, isValidEtPhone, sanitizeEtPhone } from '@/utils/phoneEt';
 
 const ASSIGN_COPY: Record<Language, { dubieTitle: string; bidrTitle: string; nameErr: string; phoneErr: string; newOption: string; namePh: string; phonePh: string; reasonPh: string; existingFound: string }> = {
   am: { dubieTitle: 'ዱቤ መዝግብ', bidrTitle: 'ብድር መዝግብ', nameErr: 'እባክዎ የደንበኛውን ስም ያስገቡ', phoneErr: 'ትክክለኛ 10 አሃዝ ስልክ ያስገቡ (09... / 07... / +2519...)', newOption: '+ አዲስ ደንበኛ መዝግብ', namePh: 'የደንበኛ ሙሉ ስም *', phonePh: 'ስልክ 09... / 07... (አማራጭ)', reasonPh: 'ምክንያት (አማራጭ - ለምሳሌ: ታክሲ / ጥሬ ብር)', existingFound: 'ነባር ደንበኛ ተገኝቷል — ይምረጡ:' },

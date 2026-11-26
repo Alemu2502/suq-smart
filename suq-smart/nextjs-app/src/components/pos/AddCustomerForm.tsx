@@ -5,7 +5,7 @@ import { UserCheck } from 'lucide-react';
 import { Customer, Language } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName, matchesBilingual } from '@/utils/ethiopicScript';
-import { isValidEtPhone, sanitizeEtPhone } from '@/utils/creditPdf';
+import { isValidEtPhone, sanitizeEtPhone } from '@/utils/phoneEt';
 
 export type LoanChannel = 'cash' | 'telebirr' | 'mpesa' | 'bank';
 

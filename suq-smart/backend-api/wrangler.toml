@@ -1,0 +1,8 @@
+name = "suq-smart-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Set secrets in production via:
+# wrangler secret put DATABASE_URL
+# wrangler secret put CORS_ORIGIN

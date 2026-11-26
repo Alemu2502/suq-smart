@@ -1,8 +1,8 @@
-import { Language, Sale } from '@/types/pos';
+import { ExpenseEntry, Language, Sale } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
 import { formatEtDate } from '@/utils/ethiopianDate';
-import { ExpenseEntry } from '@/components/pos/ExpenseBox';
+import { roundMoney, subMoney } from '@/utils/money';
 
 const PDF_COPY: Record<Language, { totalSales: string; grossProfit: string; totalExp: string; netProfit: string; netLoss: string; expHeader: string; salesHeader: string; dateCol: string; itemCol: string; qtyCol: string; buyCol: string; sellCol: string; payCol: string; totalCol: string; totalRow: string; unlisted: string; printedOn: string }> = {
   am: { totalSales: 'ጠቅላላ ሽያጭ', grossProfit: 'የሽያጭ ትርፍ (ከወጪ በፊት)', totalExp: 'ጠቅላላ ወጪዎች', netProfit: 'የተጣራ ትርፍ', netLoss: 'የተጣራ ኪሳራ', expHeader: 'ዝርዝር ወጪዎች', salesHeader: 'ዝርዝር ሽያጮች', dateCol: 'ቀን (ዓ.ም)', itemCol: 'ምርት', qtyCol: 'ብዛት', buyCol: 'መግዣ', sellCol: 'መሸጫ', payCol: 'ክፍያ', totalCol: 'ድምር (ETB)', totalRow: 'ጠቅላላ ሽያጭ', unlisted: 'ፈጣን ሽያጭ', printedOn: 'የታተመበት ቀን' },
@@ -33,7 +33,7 @@ export function printFinancialReportPdf(
     const first = Array.isArray(s.items) ? s.items.at(0) : undefined;
     const itemName = first ? formatDisplayName(first.productName, lang) : c.unlisted;
     const qtyNum = first ? first.qty : 1;
-    const buyUnit = first ? first.unitCost : Math.max(0, Math.round((s.totalAmount - s.totalProfit) / qtyNum * 100) / 100);
+    const buyUnit = first ? first.unitCost : Math.max(0, roundMoney(subMoney(s.totalAmount, s.totalProfit) / qtyNum));
     const sellUnit = first ? first.unitPrice : s.totalAmount;
     const payLabel = s.paymentMethod === 'cash' ? t(lang, 'cash') : s.paymentMethod === 'telebirr' ? t(lang, 'telebirrBank') : t(lang, 'creditEda');
     return `<tr><td style="padding:9px;border:1px solid #94a3b8">${formatEtDate(s.createdAt, lang, true)}</td><td style="padding:9px;border:1px solid #94a3b8;font-weight:700">${itemName}</td><td style="padding:9px;border:1px solid #94a3b8;text-align:center;font-weight:700">${qtyNum}</td><td style="padding:9px;border:1px solid #94a3b8;text-align:right;font-weight:600">${buyUnit.toLocaleString()}</td><td style="padding:9px;border:1px solid #94a3b8;text-align:right;font-weight:600">${sellUnit.toLocaleString()}</td><td style="padding:9px;border:1px solid #94a3b8;font-weight:600">${payLabel}</td><td style="padding:9px;border:1px solid #94a3b8;text-align:right;font-weight:700">${s.totalAmount.toLocaleString()}</td></tr>`;

@@ -1,21 +1,19 @@
+import { OutboxEvent, OutboxTableName } from '@/types/pos';
 import { idbGetAll, idbGetMeta, idbPut, idbReplaceAll, idbSetMeta } from './idbStorage';
 
-export type SyncOperation = 'INSERT' | 'UPDATE';
+let activeFlush: Promise<{ pushed: number; skipped: number }> | null = null;
 
-export interface OutboxEvent {
-  id: string;
-  tableName: string;
-  recordId: string;
-  operation: SyncOperation;
-  payloadJson: string;
-  synced: 0 | 1;
-  createdAt: string;
-}
-
-const makeUuid = () =>
-  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+export const makeUuid = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
 
 export async function getOrCreateDeviceId(): Promise<string> {
   let deviceId = await idbGetMeta<string>('device_id');
@@ -31,9 +29,9 @@ export async function readOutbox(): Promise<OutboxEvent[]> {
 }
 
 export async function enqueueOutboxEvent(
-  tableName: string,
+  tableName: OutboxTableName,
   recordId: string,
-  operation: SyncOperation,
+  operation: 'INSERT' | 'UPDATE',
   payload: Record<string, unknown>
 ): Promise<OutboxEvent> {
   const event: OutboxEvent = {
@@ -45,7 +43,6 @@ export async function enqueueOutboxEvent(
     synced: 0,
     createdAt: new Date().toISOString(),
   };
-
   await idbPut('outbox', event);
   return event;
 }
@@ -57,36 +54,55 @@ export async function getUnsyncedCount(): Promise<number> {
 
 export async function flushOutboxBatch(
   apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || ''
-): Promise<{ pushed: number }> {
+): Promise<{ pushed: number; skipped: number }> {
   if (!apiBaseUrl || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-    return { pushed: 0 };
+    return { pushed: 0, skipped: 0 };
   }
+  if (activeFlush) return activeFlush;
 
-  const all = await readOutbox();
-  const pending = all.filter((item) => item.synced === 0).slice(0, 50);
-  if (pending.length === 0) return { pushed: 0 };
+  activeFlush = (async () => {
+    const all = await readOutbox();
+    const pending = all.filter((item) => item.synced === 0).slice(0, 50);
+    if (pending.length === 0) return { pushed: 0, skipped: 0 };
 
-  const deviceId = await getOrCreateDeviceId();
-  const response = await fetch(`${apiBaseUrl}/api/sync/push`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Device-Id': deviceId,
-    },
-    body: JSON.stringify({ events: pending }),
-  });
+    const deviceId = await getOrCreateDeviceId();
+    const base = apiBaseUrl.replace(/\/+$/, '');
+    const response = await fetch(`${base}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Device-Id': deviceId,
+      },
+      body: JSON.stringify({ events: pending }),
+      signal: AbortSignal.timeout(10000),
+    });
 
-  if (!response.ok) {
-    throw new Error(`Sync failed with status ${response.status}`);
+    if (!response.ok) {
+      throw new Error(`Sync failed (${response.status})`);
+    }
+
+    const result = (await response.json()) as {
+      processedCount?: number;
+      skippedCount?: number;
+    };
+
+    const syncedIds = new Set(pending.map((e) => e.id));
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const latestAll = await readOutbox();
+    const pruned = latestAll
+      .map((item) => (syncedIds.has(item.id) ? { ...item, synced: 1 as const } : item))
+      .filter((item) => item.synced === 0 || new Date(item.createdAt).getTime() > sevenDaysAgo);
+
+    await idbReplaceAll('outbox', pruned);
+    return {
+      pushed: result.processedCount ?? pending.length,
+      skipped: result.skippedCount ?? 0,
+    };
+  })();
+
+  try {
+    return await activeFlush;
+  } finally {
+    activeFlush = null;
   }
-
-  const syncedIds = new Set(pending.map((e) => e.id));
-  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-
-  const pruned = all
-    .map((item) => (syncedIds.has(item.id) ? { ...item, synced: 1 as const } : item))
-    .filter((item) => item.synced === 0 || new Date(item.createdAt).getTime() > sevenDaysAgo);
-
-  await idbReplaceAll('outbox', pruned);
-  return { pushed: pending.length };
 }

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Banknote, Smartphone, BookOpen, Delete } from 'lucide-react';
 import { Language, PaymentMethod } from '@/types/pos';
 import { t } from '@/i18n/translations';
+import { addMoney, roundMoney } from '@/utils/money';
 
 interface BirrKeypadProps {
   lang: Language;
@@ -28,10 +29,10 @@ export function BirrKeypad({ lang, basketTotal, extraAdjustment, onAdjustExtra, 
   const [hint, setHint] = useState<'none' | 'op' | 'eq'>('none');
 
   const copy = KEYPAD_COPY[lang];
-  const typedNum = Number(raw) || 0;
+  const typedNum = roundMoney(Number(raw) || 0);
   const hasBasket = basketTotal > 0 || extraAdjustment !== 0;
   const grandTotal = hasBasket
-    ? Math.max(0, Math.round((basketTotal + extraAdjustment) * 100) / 100)
+    ? Math.max(0, addMoney(basketTotal, extraAdjustment))
     : typedNum;
 
   const append = (ch: string) => {
@@ -95,9 +96,9 @@ export function BirrKeypad({ lang, basketTotal, extraAdjustment, onAdjustExtra, 
       </div>
 
       <div className="grid grid-cols-3 gap-1.5 pt-0.5">
-        <button type="button" onClick={() => pay('cash')} className="flex flex-col items-center justify-center gap-0.5 rounded-xl bg-emerald-600 py-2.5 text-white font-bold text-[11px] active:scale-95"><Banknote className="h-4 w-4" /><span>{t(lang, 'cash')}</span></button>
-        <button type="button" onClick={() => pay('telebirr')} className="flex flex-col items-center justify-center gap-0.5 rounded-xl bg-sky-600 py-2.5 text-white font-bold text-[11px] active:scale-95"><Smartphone className="h-4 w-4" /><span>{t(lang, 'telebirrBank')}</span></button>
-        <button type="button" onClick={() => pay('credit')} className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2.5 text-white font-bold text-[11px] active:scale-95 ${hasBasket ? 'bg-amber-600' : 'bg-sky-700'}`}><BookOpen className="h-4 w-4" /><span>{hasBasket ? copy.dubieBtn : copy.bidrBtn}</span></button>
+        <button type="button" onClick={() => pay('cash')} className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-emerald-600 py-2 text-white font-bold text-[11px] active:scale-95"><Banknote className="h-4 w-4" /><span className="truncate max-w-full px-1">{t(lang, 'cash')}</span></button>
+        <button type="button" onClick={() => pay('telebirr')} className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl bg-sky-600 py-2 text-white font-bold text-[11px] active:scale-95"><Smartphone className="h-4 w-4" /><span className="truncate max-w-full px-1">{t(lang, 'telebirrBank')}</span></button>
+        <button type="button" onClick={() => pay('credit')} className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-white font-bold text-[11px] active:scale-95 ${hasBasket ? 'bg-amber-600' : 'bg-sky-700'}`}><BookOpen className="h-4 w-4" /><span className="truncate max-w-full px-1">{hasBasket ? copy.dubieBtn : copy.bidrBtn}</span></button>
       </div>
     </div>
   );

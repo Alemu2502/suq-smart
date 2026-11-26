@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Language, ScannedLedgerRow, SubscriptionTier, UserRole } from '@/types/pos';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { Language, ScannedLedgerRow, ShopProfile, SubscriptionTier, ToastMessage, ToastType, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { usePosStore } from '@/utils/usePosStore';
-import { ShopProfile } from '@/components/pos/ShopRegisterForm';
 import { AuthGate } from '@/components/pos/AuthGate';
 import { PosWorkspace } from '@/components/pos/PosWorkspace';
 import { SellWorkspace } from '@/components/pos/SellWorkspace';
@@ -14,8 +14,10 @@ import { ReportsExpensesTab } from '@/components/pos/ReportsExpensesTab';
 import { ProfileSubscriptionTab } from '@/components/pos/ProfileSubscriptionTab';
 import { AiScanReviewModal } from '@/components/pos/AiScanReviewModal';
 import { ActiveTab } from '@/components/pos/BottomNav';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { idbGetMeta, idbSetMeta } from '@/db/idbStorage';
-import { hashPin } from '@/utils/pinCrypto';
+import { createPinRecord } from '@/utils/pinCrypto';
+import { enqueueOutboxEvent, getOrCreateDeviceId } from '@/db/syncEngine';
 import { seedDemoShop } from '@/utils/demoSeed';
 
 const DEMO_SCAN: ScannedLedgerRow[] = [
@@ -30,63 +32,119 @@ export default function SuqSmartApp() {
   const [role, setRole] = useState<UserRole | null>(null);
   const [tab, setTab] = useState<ActiveTab>('sell');
   const [tier, setTier] = useState<SubscriptionTier>('growing');
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showAi, setShowAi] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const notify = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2200); };
-  const store = usePosStore(lang, role, notify);
+  const notify = useCallback((message: string, type: ToastType = 'success') => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ id: Date.now(), message, type });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const store = usePosStore(lang, shop?.id ?? '11111111-1111-4111-8111-111111111111', role, notify);
 
   useEffect(() => {
-    idbGetMeta<ShopProfile>('shop_profile')
-      .then((saved) => setShop(saved))
+    Promise.all([
+      idbGetMeta<ShopProfile>('shop_profile'),
+      idbGetMeta<Language>('ui_lang'),
+      idbGetMeta<SubscriptionTier>('subscription_tier'),
+    ])
+      .then(([savedShop, savedLang, savedTier]) => {
+        if (savedShop) setShop(savedShop);
+        if (savedLang) setLang(savedLang);
+        if (savedTier) setTier(savedTier);
+      })
       .finally(() => setHydrated(true));
   }, []);
 
+  const handleChangeLang = (nextLang: Language) => {
+    setLang(nextLang);
+    void idbSetMeta('ui_lang', nextLang);
+  };
+
+  const handleSelectTier = (nextTier: SubscriptionTier) => {
+    setTier(nextTier);
+    void idbSetMeta('subscription_tier', nextTier);
+  };
+
   const handleRegister = async (newShop: ShopProfile, ownerPin: string) => {
-    const [ownerHash, helperHash] = await Promise.all([
-      hashPin(ownerPin, newShop.referralCode),
-      hashPin('0000', newShop.referralCode),
+    const [ownerPinRecord, helperPinRecord, deviceId] = await Promise.all([
+      createPinRecord(ownerPin),
+      createPinRecord('0000'),
+      getOrCreateDeviceId(),
     ]);
     await Promise.all([
       idbSetMeta('shop_profile', newShop),
-      idbSetMeta('owner_pin_hash', ownerHash),
-      idbSetMeta('helper_pin_hash', helperHash),
+      idbSetMeta('owner_pin_record', ownerPinRecord),
+      idbSetMeta('helper_pin_record', helperPinRecord),
+      enqueueOutboxEvent('shops', newShop.id, 'INSERT', { ...newShop, deviceId, tier }),
     ]);
+    await store.reloadFromIdb();
     setShop(newShop);
     setRole('owner');
-    notify(t(lang, 'savedSuccess'));
+    notify(t(lang, 'savedSuccess'), 'success');
   };
 
   const handleLaunchDemo = async () => {
-    const demoShop = await seedDemoShop();
-    await store.reloadFromIdb();
-    setShop(demoShop);
-    setRole('owner');
-    notify('Demo Shop Loaded (Owner PIN: 1234)');
+    setDemoLoading(true);
+    try {
+      const demoShop = await seedDemoShop();
+      await store.reloadFromIdb();
+      setShop(demoShop);
+      setRole('owner');
+      setTab('sell');
+      notify(t(lang, 'demoLoaded'), 'success');
+    } catch {
+      notify(t(lang, 'errorBoundaryTitle'), 'error');
+    } finally {
+      setDemoLoading(false);
+    }
   };
 
-  if (!hydrated) return null;
-  if (!shop || !role) {
+  if (!hydrated || !store.isLoaded) {
     return (
-      <AuthGate
-        lang={lang}
-        onChangeLang={setLang}
-        shop={shop}
-        onRegister={handleRegister}
-        onLaunchDemo={handleLaunchDemo}
-        onUnlock={setRole}
-      />
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-slate-950 text-white">
+        <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
+        <p className="text-xs font-bold text-slate-300">{t(lang, 'loadingApp')}</p>
+      </div>
     );
   }
 
   return (
-    <PosWorkspace lang={lang} onChangeLang={setLang} shopName={shop.shopName} unsynced={store.unsynced} toast={toast} tab={tab} basketCount={store.cart.length} onSelectTab={setTab}>
-      {tab === 'sell' && <SellWorkspace lang={lang} role={role} products={store.products} cart={store.cart} onAddToCart={store.addToCart} onAdjustCartQty={store.adjustCartQty} onSetCartQty={store.setCartQty} onClearCart={store.clearCart} customers={store.customers} sales={store.sales} onCompleteSale={store.completeSale} onAssignCredit={store.assignCredit} />}
-      {tab === 'credit' && <CreditLedgerTab lang={lang} role={role} shopName={shop.shopName} customers={store.customers} onAddCustomer={store.addCustomer} onRecordPayment={store.recordCreditPay} onEditDebt={store.editDebt} onUpdatePhone={store.updateCustomerPhone} onRemoveEntry={store.removeCreditEntry} onDeleteCustomer={store.deleteCustomer} onNotify={notify} />}
-      {tab === 'stock' && <StockManagerTab lang={lang} role={role} products={store.products} onAddProduct={store.addProduct} onUpdateProduct={store.updateProduct} onDeleteProduct={store.deleteProduct} onQueueToSell={store.addToCart} onOpenAiScanner={() => setShowAi(true)} />}
-      {tab === 'reports' && <ReportsExpensesTab lang={lang} role={role} shopName={shop.shopName} sales={store.sales} expenses={store.expenses} onAddExpense={store.addExpense} onDeleteExpense={store.deleteExpense} onVoidSale={store.voidSale} onNotify={notify} />}
-      {tab === 'profile' && <ProfileSubscriptionTab lang={lang} shop={shop} role={role} activeTier={tier} onSelectTier={setTier} onLockScreen={() => setRole(null)} onNotify={notify} />}
-      {showAi && <AiScanReviewModal lang={lang} initialRows={DEMO_SCAN} onConfirmImport={(rows) => { store.importScannedRows(rows); setShowAi(false); }} onClose={() => setShowAi(false)} />}
-    </PosWorkspace>
+    <ErrorBoundary lang={lang}>
+      {!shop || !role ? (
+        <AuthGate
+          lang={lang}
+          onChangeLang={handleChangeLang}
+          shop={shop}
+          demoLoading={demoLoading}
+          onRegister={handleRegister}
+          onLaunchDemo={handleLaunchDemo}
+          onUnlock={setRole}
+        />
+      ) : (
+        <PosWorkspace
+          lang={lang}
+          onChangeLang={handleChangeLang}
+          shopName={shop.shopName}
+          unsynced={store.unsynced}
+          isSyncing={store.isSyncing}
+          onSyncNow={() => void store.syncNow(false)}
+          toast={toast}
+          tab={tab}
+          basketCount={store.cart.length}
+          onSelectTab={setTab}
+        >
+          {tab === 'sell' && <SellWorkspace lang={lang} role={role} products={store.products} cart={store.cart} onAddToCart={store.addToCart} onAdjustCartQty={store.adjustCartQty} onSetCartQty={store.setCartQty} onClearCart={store.clearCart} customers={store.customers} sales={store.sales} onCompleteSale={store.completeSale} onAssignCreditSale={store.assignCredit} />}
+          {tab === 'credit' && <CreditLedgerTab lang={lang} role={role} shopName={shop.shopName} customers={store.customers} onAddCustomer={store.addCustomer} onRecordPayment={store.recordCreditPay} onEditDebt={store.editDebt} onUpdatePhone={store.updateCustomerPhone} onRemoveEntry={store.removeCreditEntry} onDeleteCustomer={store.deleteCustomer} onNotify={notify} />}
+          {tab === 'stock' && <StockManagerTab lang={lang} role={role} products={store.products} onAddProduct={store.addProduct} onUpdateProduct={store.updateProduct} onDeleteProduct={store.deleteProduct} onQueueToSell={store.addToCart} onOpenAiScanner={() => setShowAi(true)} />}
+          {tab === 'reports' && <ReportsExpensesTab lang={lang} role={role} shopName={shop.shopName} sales={store.sales} expenses={store.expenses} onAddExpense={store.addExpense} onDeleteExpense={store.deleteExpense} onVoidSale={store.voidSale} onNotify={notify} />}
+          {tab === 'profile' && <ProfileSubscriptionTab lang={lang} shop={shop} role={role} activeTier={tier} onSelectTier={handleSelectTier} onLockScreen={() => setRole(null)} onNotify={notify} />}
+          {showAi && <AiScanReviewModal lang={lang} initialRows={DEMO_SCAN} onConfirmImport={(rows) => { store.importScannedRows(rows); setShowAi(false); }} onClose={() => setShowAi(false)} />}
+        </PosWorkspace>
+      )}
+    </ErrorBoundary>
   );
 }

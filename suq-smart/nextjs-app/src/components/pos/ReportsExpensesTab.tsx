@@ -2,19 +2,20 @@
 
 import React, { useState } from 'react';
 import { Ban, FileDown } from 'lucide-react';
-import { Language, Sale, UserRole } from '@/types/pos';
+import { ExpenseEntry, Language, Sale, ToastType, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
 import { formatEtDate } from '@/utils/ethiopianDate';
 import { printFinancialReportPdf } from '@/utils/reportPdf';
-import { ExpenseBox, ExpenseEntry } from './ExpenseBox';
+import { subMoney, sumMoney } from '@/utils/money';
+import { ExpenseBox } from './ExpenseBox';
 
 type PeriodFilter = 'today' | 'week' | 'month' | 'all' | 'custom';
 
 interface Props {
   lang: Language; role: UserRole; shopName?: string; sales: Sale[]; expenses: ExpenseEntry[];
   onAddExpense: (label: string, amount: number) => void; onDeleteExpense?: (id: string) => void;
-  onVoidSale: (saleId: string) => void; onNotify: (msg: string) => void;
+  onVoidSale: (saleId: string) => void; onNotify: (msg: string, type?: ToastType) => void;
 }
 
 const COPY: Record<Language, { today: string; week: string; month: string; all: string; custom: string; from: string; to: string; needDate: string; pdfBtn: string; salesLabel: string; expLabel: string; profitLabel: string; lossLabel: string; quickSale: string; byOwner: string; byHelper: string; voidedTag: string }> = {
@@ -48,20 +49,20 @@ export function ReportsExpensesTab({ lang, role, shopName = 'SuqSmart', sales, e
   const filteredSales = sales.filter((s) => matchesDate(s.createdAt));
   const filteredExpenses = expenses.filter((e) => matchesDate(e.createdAt));
   const activeSales = filteredSales.filter((s) => s.status === 'completed');
-  const grossSales = activeSales.reduce((sum, s) => sum + s.totalAmount, 0);
-  const grossProfit = activeSales.reduce((sum, s) => sum + s.totalProfit, 0);
-  const totalExpenses = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
-  const netBalance = grossProfit - totalExpenses;
+  const grossSales = sumMoney(activeSales.map((s) => s.totalAmount));
+  const grossProfit = sumMoney(activeSales.map((s) => s.totalProfit));
+  const totalExpenses = sumMoney(filteredExpenses.map((e) => e.amount));
+  const netBalance = subMoney(grossProfit, totalExpenses);
   const isLoss = netBalance < 0;
-  const cashSum = activeSales.filter((s) => s.paymentMethod === 'cash').reduce((sum, s) => sum + s.totalAmount, 0);
-  const digitalSum = activeSales.filter((s) => s.paymentMethod === 'telebirr').reduce((sum, s) => sum + s.totalAmount, 0);
-  const creditSum = activeSales.filter((s) => s.paymentMethod === 'credit').reduce((sum, s) => sum + s.totalAmount, 0);
+  const cashSum = sumMoney(activeSales.filter((s) => s.paymentMethod === 'cash').map((s) => s.totalAmount));
+  const digitalSum = sumMoney(activeSales.filter((s) => s.paymentMethod === 'telebirr').map((s) => s.totalAmount));
+  const creditSum = sumMoney(activeSales.filter((s) => s.paymentMethod === 'credit').map((s) => s.totalAmount));
 
   const handlePdf = () => {
     if (period === 'custom' && !fromDate && !toDate) { setDateErr(copy.needDate); return; }
     setDateErr(null);
     const title = period === 'custom' ? `${fromDate || '—'} → ${toDate || '—'}` : copy[period];
-    printFinancialReportPdf(lang, shopName, title, activeSales, filteredExpenses, { grossSales, grossProfit, totalExpenses, netBalance, cashSum, digitalSum, creditSum }, () => onNotify('Allow popups to save PDF'));
+    printFinancialReportPdf(lang, shopName, title, activeSales, filteredExpenses, { grossSales, grossProfit, totalExpenses, netBalance, cashSum, digitalSum, creditSum }, () => onNotify(t(lang, 'popupBlocked'), 'error'));
   };
 
   return (
@@ -69,14 +70,14 @@ export function ReportsExpensesTab({ lang, role, shopName = 'SuqSmart', sales, e
       <div className="sticky top-0 z-10 bg-slate-100 pb-2 space-y-2">
         <div className="grid grid-cols-5 gap-1 rounded-xl bg-white p-1 border border-slate-200">
           {(['today', 'week', 'month', 'all', 'custom'] as PeriodFilter[]).map((key) => (
-            <button key={key} type="button" onClick={() => { setPeriod(key); setDateErr(null); }} className={`rounded-lg py-1.5 px-1 text-[10px] font-extrabold truncate transition ${period === key ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}>{copy[key]}</button>
+            <button key={key} type="button" onClick={() => { setPeriod(key); setDateErr(null); }} className={`min-h-[34px] rounded-lg py-1.5 px-1 text-[10px] font-extrabold truncate transition ${period === key ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}>{copy[key]}</button>
           ))}
         </div>
         {period === 'custom' && (
           <div className={`space-y-1.5 rounded-2xl bg-white p-2.5 border ${dateErr ? 'border-rose-500' : 'border-slate-200'}`}>
             <div className="grid grid-cols-2 gap-2">
-              <div><span className="block text-[10px] font-extrabold text-slate-600 mb-0.5">{copy.from}</span><input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setDateErr(null); }} className="w-full rounded-xl border border-slate-300 px-2 py-1 text-xs font-bold" /></div>
-              <div><span className="block text-[10px] font-extrabold text-slate-600 mb-0.5">{copy.to}</span><input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setDateErr(null); }} className="w-full rounded-xl border border-slate-300 px-2 py-1 text-xs font-bold" /></div>
+              <div><span className="block text-[10px] font-extrabold text-slate-600 mb-0.5">{copy.from}</span><input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setDateErr(null); }} className="w-full min-h-[36px] rounded-xl border border-slate-300 px-2 py-1 text-xs font-bold" /></div>
+              <div><span className="block text-[10px] font-extrabold text-slate-600 mb-0.5">{copy.to}</span><input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setDateErr(null); }} className="w-full min-h-[36px] rounded-xl border border-slate-300 px-2 py-1 text-xs font-bold" /></div>
             </div>
             {dateErr && <p className="text-[11px] font-bold text-rose-600">{dateErr}</p>}
           </div>
@@ -93,7 +94,7 @@ export function ReportsExpensesTab({ lang, role, shopName = 'SuqSmart', sales, e
               <div><span className="text-sky-300 block truncate">{t(lang, 'telebirrBank')}</span><strong>{digitalSum.toLocaleString()}</strong></div>
               <div><span className="text-amber-300 block truncate">{t(lang, 'creditEda')}</span><strong>{creditSum.toLocaleString()}</strong></div>
             </div>
-            <button type="button" onClick={handlePdf} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-1.5 text-xs font-extrabold text-white active:scale-95"><FileDown className="h-3.5 w-3.5" /> {copy.pdfBtn}</button>
+            <button type="button" onClick={handlePdf} className="flex w-full min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2 text-xs font-extrabold text-white active:scale-95"><FileDown className="h-3.5 w-3.5" /> {copy.pdfBtn}</button>
           </div>
         )}
         <ExpenseBox lang={lang} role={role} expenses={filteredExpenses} onAddExpense={onAddExpense} onDeleteExpense={onDeleteExpense} />
@@ -106,7 +107,7 @@ export function ReportsExpensesTab({ lang, role, shopName = 'SuqSmart', sales, e
               <p className={`font-extrabold truncate ${s.status === 'voided' ? 'line-through text-slate-400' : 'text-slate-900'}`}>{(s.items?.length ? s.items.map((it) => `${it.qty} × ${formatDisplayName(it.productName, lang)}`).join(', ') : copy.quickSale)} · <span className="text-emerald-700">{s.totalAmount.toLocaleString()} ETB</span></p>
               <p className="text-[10px] text-slate-500 mt-0.5">{s.paymentMethod === 'cash' ? t(lang, 'cash') : s.paymentMethod === 'telebirr' ? t(lang, 'telebirrBank') : t(lang, 'creditEda')} · {s.userId === 'helper' ? copy.byHelper : copy.byOwner} · {formatEtDate(s.createdAt, lang, true)}{s.status === 'voided' ? ` (${copy.voidedTag})` : ''}</p>
             </div>
-            {role === 'owner' && s.status === 'completed' && <button type="button" onClick={() => onVoidSale(s.id)} className="shrink-0 flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 font-bold text-rose-600 active:scale-95"><Ban className="h-3 w-3" /> {t(lang, 'voidSale')}</button>}
+            {role === 'owner' && s.status === 'completed' && <button type="button" onClick={() => onVoidSale(s.id)} className="shrink-0 min-h-[34px] flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 font-bold text-rose-600 active:scale-95"><Ban className="h-3 w-3" /> {t(lang, 'voidSale')}</button>}
           </div>
         ))}
       </div>

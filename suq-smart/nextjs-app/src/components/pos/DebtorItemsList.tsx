@@ -5,6 +5,7 @@ import { ChevronDown, X } from 'lucide-react';
 import { CreditEntry, Language, UserRole } from '@/types/pos';
 import { formatDisplayName } from '@/utils/ethiopicScript';
 import { formatEtDate } from '@/utils/ethiopianDate';
+import { subMoney, sumMoney } from '@/utils/money';
 
 interface DebtorItemsListProps {
   lang: Language;
@@ -28,8 +29,8 @@ export function DebtorItemsList({ lang, role, customerId, entries, payments = []
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   if (entries.length === 0 && payments.length === 0) return null;
-  const takenTotal = entries.reduce((s, e) => s + Math.max(0, e.total), 0);
-  const paidTotal = Math.max(0, Math.round((takenTotal - totalDebt) * 100) / 100);
+  const takenTotal = sumMoney(entries.map((e) => Math.max(0, e.total)));
+  const paidTotal = Math.max(0, subMoney(takenTotal, totalDebt));
   const hasDubie = entries.some((e) => (e.entryType ?? 'dubie') === 'dubie');
   const hasBidr = entries.some((e) => e.entryType === 'bidr');
   const copy = LIST_LABELS[lang];
@@ -37,7 +38,7 @@ export function DebtorItemsList({ lang, role, customerId, entries, payments = []
 
   return (
     <div>
-      <button type="button" onClick={() => setExpanded((v) => !v)} className="flex items-center gap-1 text-[11px] font-extrabold text-amber-800">
+      <button type="button" onClick={() => setExpanded((v) => !v)} className="flex items-center gap-1 py-1 text-[11px] font-extrabold text-amber-800">
         <ChevronDown className={`h-3.5 w-3.5 transition ${expanded ? 'rotate-180' : ''}`} /> {headerLabel} ({entries.length})
       </button>
       {expanded && (
@@ -58,7 +59,7 @@ export function DebtorItemsList({ lang, role, customerId, entries, payments = []
                     <button type="button" onClick={() => setConfirmId(null)} className="rounded bg-slate-200 px-1 py-0.5 text-[10px] font-bold text-slate-700">✕</button>
                   </div>
                 ) : (
-                  <button type="button" onClick={() => setConfirmId(e.id)} aria-label="Remove item" className="rounded bg-rose-100 p-0.5 text-rose-700"><X className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => setConfirmId(e.id)} aria-label="Remove item" className="rounded bg-rose-100 p-1 text-rose-700"><X className="h-3 w-3" /></button>
                 )
               )}
             </div>

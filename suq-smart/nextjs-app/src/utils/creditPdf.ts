@@ -2,8 +2,8 @@ import { Customer, Language } from '@/types/pos';
 import { formatDisplayName } from '@/utils/ethiopicScript';
 import { formatEtDate } from '@/utils/ethiopianDate';
 import { calcCustomerSplit } from '@/utils/phoneEt';
+import { addMoney, roundMoney } from '@/utils/money';
 
-export { sanitizeEtPhone, isValidEtPhone, toIntlPhone, buildReminderText, calcCustomerSplit } from '@/utils/phoneEt';
 export type PdfScope = 'all' | 'dubie' | 'bidr';
 
 const COLS: Record<Language, { customer: string; phone: string; dateCol: string; itemDubie: string; itemBidr: string; qty: string; price: string; total: string; takenSum: string; paidSum: string; remDubie: string; remBidr: string; secDubie: string; secBidr: string; grandAll: string }> = {
@@ -30,7 +30,7 @@ function renderTypedGroup(lang: Language, list: Customer[], kind: 'dubie' | 'bid
 
     const entries = (c.entries ?? []).filter((e) => e.total > 0 && (e.entryType ?? 'dubie') === kind);
     idx += 1;
-    groupRemTotal += rem;
+    groupRemTotal = addMoney(groupRemTotal, rem);
 
     const header = `<div style="margin-top:14px;padding:9px 10px;background:${isBidr ? '#e0f2fe' : '#fef3c7'};border:1px solid #94a3b8;font-size:16px;color:#0f172a"><strong>${numbered ? `${idx}. ` : ''}${cols.customer}:</strong> ${formatDisplayName(c.name, lang)} · <strong>${cols.phone}:</strong> ${c.phone || '—'}</div>`;
     if (entries.length === 0) return `${header}<div style="padding:9px 10px;border:1px solid #94a3b8;font-weight:700;text-align:right;color:#92400e">${remTitle}: ${rem.toLocaleString()} ETB</div>`;
@@ -50,7 +50,7 @@ function renderTypedGroup(lang: Language, list: Customer[], kind: 'dubie' | 'bid
     return `${header}<table style="width:100%;border-collapse:collapse;font-size:15px"><thead>${thead}</thead><tbody>${rows}${footer}</tbody></table>`;
   }).join('');
 
-  return { html: tables, remTotal: Math.round(groupRemTotal * 100) / 100 };
+  return { html: tables, remTotal: roundMoney(groupRemTotal) };
 }
 
 export function printCreditLedgerPdf(lang: Language, shopName: string, titleSuffix: string, targetList: Customer[], onBlocked: () => void, scope: PdfScope = 'all') {
@@ -61,7 +61,7 @@ export function printCreditLedgerPdf(lang: Language, shopName: string, titleSuff
   const dubie = scope !== 'bidr' ? renderTypedGroup(lang, targetList, 'dubie', !isSingle) : { html: '', remTotal: 0 };
   const bidr = scope !== 'dubie' ? renderTypedGroup(lang, targetList, 'bidr', !isSingle) : { html: '', remTotal: 0 };
   const hasBoth = Boolean(dubie.html && bidr.html);
-  const grandTotal = Math.round((dubie.remTotal + bidr.remTotal) * 100) / 100;
+  const grandTotal = addMoney(dubie.remTotal, bidr.remTotal);
 
   const topTitle = scope === 'dubie' ? cols.secDubie : scope === 'bidr' ? cols.secBidr : cols.grandAll;
   const topBorder = scope === 'bidr' ? '#0369a1' : '#0f172a';

@@ -2,10 +2,12 @@
 
 import React, { useRef, useState } from 'react';
 import { Search, HandCoins, FileDown, X } from 'lucide-react';
-import { Customer, Language, UserRole } from '@/types/pos';
+import { Customer, Language, ToastType, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { matchesBilingual } from '@/utils/ethiopicScript';
-import { calcCustomerSplit, PdfScope, printCreditLedgerPdf } from '@/utils/creditPdf';
+import { calcCustomerSplit } from '@/utils/phoneEt';
+import { PdfScope, printCreditLedgerPdf } from '@/utils/creditPdf';
+import { sumMoney } from '@/utils/money';
 import { DebtorCard } from './DebtorCard';
 import { AddCustomerForm, LoanChannel } from './AddCustomerForm';
 
@@ -20,7 +22,7 @@ interface CreditLedgerTabProps {
   onUpdatePhone?: (customerId: string, newPhone: string) => void;
   onRemoveEntry?: (customerId: string, entryId: string) => void;
   onDeleteCustomer?: (customerId: string) => void;
-  onNotify: (message: string) => void;
+  onNotify: (message: string, type?: ToastType) => void;
 }
 
 const TAB_COPY: Record<Language, { dubieTitle: string; bidrTitle: string; addLoanBtn: string; emptyAll: string; emptyDubie: string; emptyBidr: string; notFound: string; allTab: string; dubieTab: string; bidrTab: string; pdfAll: string; pdfDubie: string; pdfBidr: string }> = {
@@ -38,8 +40,8 @@ export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', c
   const searchWrapRef = useRef<HTMLDivElement>(null);
 
   const cCopy = TAB_COPY[lang];
-  const totalDubie = Math.round(customers.reduce((s, c) => s + calcCustomerSplit(c).remDubie, 0) * 100) / 100;
-  const totalBidr = Math.round(customers.reduce((s, c) => s + calcCustomerSplit(c).remBidr, 0) * 100) / 100;
+  const totalDubie = sumMoney(customers.map((c) => calcCustomerSplit(c).remDubie));
+  const totalBidr = sumMoney(customers.map((c) => calcCustomerSplit(c).remBidr));
 
   const filtered = customers
     .filter((c) => {
@@ -78,11 +80,11 @@ export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', c
 
           <div className={`grid ${role === 'owner' ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5`}>
             {role === 'owner' && (
-              <button type="button" onClick={() => setShowAdd((v) => !v)} className="flex items-center justify-center gap-1 rounded-xl bg-white py-2 text-xs font-extrabold text-slate-900 active:scale-95">
+              <button type="button" onClick={() => setShowAdd((v) => !v)} className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-white py-2 text-xs font-extrabold text-slate-900 active:scale-95">
                 <HandCoins className="h-3.5 w-3.5 text-sky-700" /> {cCopy.addLoanBtn}
               </button>
             )}
-            <button type="button" disabled={filtered.length === 0} onClick={() => printCreditLedgerPdf(lang, shopName, pdfTitle, filtered, () => onNotify('Allow popups to save PDF'), filter)} className="flex items-center justify-center gap-1 rounded-xl bg-amber-500 py-2 text-xs font-extrabold text-slate-950 disabled:opacity-40 active:scale-95">
+            <button type="button" disabled={filtered.length === 0} onClick={() => printCreditLedgerPdf(lang, shopName, pdfTitle, filtered, () => onNotify(t(lang, 'popupBlocked'), 'error'), filter)} className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-amber-500 py-2 text-xs font-extrabold text-slate-950 disabled:opacity-40 active:scale-95">
               <FileDown className="h-3.5 w-3.5" /> PDF
             </button>
           </div>
@@ -96,14 +98,14 @@ export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', c
       <div ref={searchWrapRef} className="sticky top-0 z-10 bg-slate-100 pt-1 pb-1.5 space-y-1.5">
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-white p-1 border border-slate-200">
           {(['all', 'dubie', 'bidr'] as PdfScope[]).map((key) => (
-            <button key={key} type="button" onClick={() => setFilter(key)} className={`rounded-lg py-1.5 text-[11px] font-extrabold transition ${filter === key ? 'bg-amber-600 text-white' : 'text-slate-600'}`}>
+            <button key={key} type="button" onClick={() => setFilter(key)} className={`min-h-[34px] rounded-lg py-1.5 text-[11px] font-extrabold transition ${filter === key ? 'bg-amber-600 text-white' : 'text-slate-600'}`}>
               {key === 'all' ? cCopy.allTab : key === 'dubie' ? cCopy.dubieTab : cCopy.bidrTab}
             </button>
           ))}
         </div>
 
         <div className="relative">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
           <input
             type="text"
             enterKeyHint="search"
@@ -116,10 +118,10 @@ export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', c
             onBlur={() => setSearchFocused(false)}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-8 text-sm"
+            className="w-full min-h-[42px] rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-8 text-sm"
           />
           {query && (
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2.5 top-2 rounded-full bg-slate-200 p-0.5 text-slate-600">
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2.5 top-2.5 rounded-full bg-slate-200 p-1 text-slate-600">
               <X className="h-3.5 w-3.5" />
             </button>
           )}

@@ -2,6 +2,7 @@ import { Customer, Language } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
 import { formatEtDate } from '@/utils/ethiopianDate';
+import { addMoney, fromCents, subMoney, sumMoney, toCents } from '@/utils/money';
 
 export function sanitizeEtPhone(raw: string): string {
   const cleaned = raw.replace(/[^\d+]/g, '');
@@ -26,37 +27,44 @@ export function toIntlPhone(raw?: string): string | null {
 
 export function calcCustomerSplit(c: Customer) {
   const pos = (c.entries ?? []).filter((e) => e.total > 0);
-  if (pos.length === 0) return { grossDubie: c.totalDebt, paidDubie: 0, remDubie: c.totalDebt, grossBidr: 0, paidBidr: 0, remBidr: 0 };
+  if (pos.length === 0) {
+    return { grossDubie: c.totalDebt, paidDubie: 0, remDubie: c.totalDebt, grossBidr: 0, paidBidr: 0, remBidr: 0 };
+  }
 
-  const grossDubie = Math.round(pos.filter((e) => (e.entryType ?? 'dubie') === 'dubie').reduce((s, e) => s + e.total, 0) * 100) / 100;
-  const grossBidr = Math.round(pos.filter((e) => e.entryType === 'bidr').reduce((s, e) => s + e.total, 0) * 100) / 100;
-  let paidLeft = Math.max(0, Math.round((grossDubie + grossBidr - c.totalDebt) * 100) / 100);
+  const grossDubie = sumMoney(pos.filter((e) => (e.entryType ?? 'dubie') === 'dubie').map((e) => e.total));
+  const grossBidr = sumMoney(pos.filter((e) => e.entryType === 'bidr').map((e) => e.total));
+  let paidLeftCents = Math.max(0, toCents(addMoney(grossDubie, grossBidr)) - toCents(c.totalDebt));
   let paidDubie = 0;
   let paidBidr = 0;
 
   const oldestFirst = [...pos].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const e of oldestFirst) {
-    if (paidLeft <= 0) break;
-    const applied = Math.min(e.total, paidLeft);
-    if (e.entryType === 'bidr') paidBidr = Math.round((paidBidr + applied) * 100) / 100;
-    else paidDubie = Math.round((paidDubie + applied) * 100) / 100;
-    paidLeft = Math.round((paidLeft - applied) * 100) / 100;
+    if (paidLeftCents <= 0) break;
+    const entryCents = toCents(e.total);
+    const appliedCents = Math.min(entryCents, paidLeftCents);
+    const applied = fromCents(appliedCents);
+    if (e.entryType === 'bidr') paidBidr = addMoney(paidBidr, applied);
+    else paidDubie = addMoney(paidDubie, applied);
+    paidLeftCents -= appliedCents;
   }
 
   return {
     grossDubie,
     paidDubie,
-    remDubie: Math.max(0, Math.round((grossDubie - paidDubie) * 100) / 100),
+    remDubie: Math.max(0, subMoney(grossDubie, paidDubie)),
     grossBidr,
     paidBidr,
-    remBidr: Math.max(0, Math.round((grossBidr - paidBidr) * 100) / 100),
+    remBidr: Math.max(0, subMoney(grossBidr, paidBidr)),
   };
 }
 
 export function buildReminderText(lang: Language, shop: string, cust: Customer): string {
-  const sName = formatDisplayName(shop, lang), cName = formatDisplayName(cust.name, lang);
+  const sName = formatDisplayName(shop, lang);
+  const cName = formatDisplayName(cust.name, lang);
   const taken = (cust.entries ?? []).filter((e) => e.total > 0);
-  const lines = taken.map((e) => `• ${formatDisplayName(e.itemName, lang)}${e.entryType !== 'bidr' ? ` x${e.qty} (${e.unitPrice})` : ''} = ${e.total.toLocaleString()} ETB`).join('\n');
+  const lines = taken
+    .map((e) => `• ${formatDisplayName(e.itemName, lang)}${e.entryType !== 'bidr' ? ` x${e.qty} (${e.unitPrice})` : ''} = ${e.total.toLocaleString()} ETB`)
+    .join('\n');
   const detail = lines ? `\n${lines}\n` : ' ';
   return `${sName} — ${cName}:${detail}${t(lang, 'totalOwed')}: ${cust.totalDebt.toLocaleString()} ETB (${formatEtDate(new Date(), lang)})`;
 }
