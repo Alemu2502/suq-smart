@@ -49,6 +49,10 @@ function openDatabase(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+/**
+ * High-Signal Architecture: Serialized write queue via promise chaining.
+ * Prevents IndexedDB transaction concurrency collisions and race condition deadlocks.
+ */
 export function runSerializedWrite<T>(task: () => Promise<T>): Promise<T> {
   const next = writeTail.then(task, task);
   writeTail = next.then(

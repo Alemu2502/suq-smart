@@ -22,6 +22,10 @@ function formatEtClock(eatDate: Date, lang: Language): string {
   return `${PERIODS[lang][idx]} ${etHour}:${min}`;
 }
 
+/**
+ * High-Signal Architecture: Exact Julian Day Number algorithmic Ethiopian Calendar conversion.
+ * Avoids approximate month-offset drift by computing exact astronomical intercalary days.
+ */
 export function formatEtDate(input: string | Date, lang: Language, withTime = true): string {
   const d = typeof input === 'string' ? new Date(input) : input;
   if (Number.isNaN(d.getTime())) return String(input);

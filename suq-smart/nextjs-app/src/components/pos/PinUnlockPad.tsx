@@ -26,7 +26,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
 const LOCK_KEY = 'pin_unlock_lock';
 
 const RECOVERY_COPY: Record<Language, { forgot: string; phonePh: string; newPinPh: string; resetBtn: string; badPhone: string; badPin: string; done: string }> = {
-  am: { forgot: 'PIN ረስተዋል?', phonePh: 'የተመዘገበ የባለቤት ስልክ ያስገቡ', newPinPh: 'አዲስ ባለ 4 አሃዝ PIN', resetBtn: 'PIN ቀይር', badPhone: 'የተመዝገበው ስልክ ትክክል አይደለም', badPin: 'ባለ 4 አሃዝ ቁጥር ያስገቡ', done: 'PIN ተቀይሯል — አሁን ይግቡ' },
+  am: { forgot: 'PIN ረስተዋል?', phonePh: 'የተመዘገበ የባለቤት ስልክ ያስገቡ', newPinPh: 'አዲስ ባለ 4 አሃዝ PIN', resetBtn: 'PIN ቀይር', badPhone: 'የተመዘገበው ስልክ ትክክል አይደለም', badPin: 'ባለ 4 አሃዝ ቁጥር ያስገቡ', done: 'PIN ተቀይሯል — አሁን ይግቡ' },
   om: { forgot: 'PIN Irraanfattee?', phonePh: 'Bilbila abbaa galmaaʼe galchi', newPinPh: 'PIN haaraa dijiitii 4', resetBtn: 'PIN Haaromsi', badPhone: 'Lakkoofsi bilbilaa sirrii miti', badPin: 'Dijiitii 4 galchi', done: 'PIN haaromfameera' },
   ti: { forgot: 'PIN ረሲዕካ?', phonePh: 'ዝተመዝገበ ስልኪ ዋና ኣእቱ', newPinPh: 'ሓድሽ 4 ኣሃዝ PIN', resetBtn: 'PIN ቀይር', badPhone: 'ዝተመዝገበ ስልኪ ጌጋ ኣሎ', badPin: '4 ኣሃዝ ቁጽሪ ኣእቱ', done: 'PIN ተቐይሩ — ሕጂ እቶ' },
   en: { forgot: 'Forgot PIN?', phonePh: 'Enter registered owner phone', newPinPh: 'New 4-digit Owner PIN', resetBtn: 'Reset PIN', badPhone: 'Phone does not match registered owner phone', badPin: 'Enter a valid 4-digit PIN', done: 'PIN updated — unlock now' },
@@ -122,7 +122,6 @@ export function PinUnlockPad({ lang, shop, onUnlock }: PinUnlockPadProps) {
       <div className="text-center">
         <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">{shop.subCity}</p>
         <h2 className="text-lg font-extrabold truncate">{formatDisplayName(shop.shopName, lang)}</h2>
-        <p className="mt-0.5 text-[11px] font-semibold text-slate-400">Demo PINs — Owner: 1234 · Helper: 0000</p>
       </div>
 
       <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
@@ -149,33 +148,43 @@ export function PinUnlockPad({ lang, shop, onUnlock }: PinUnlockPadProps) {
           <div className="flex flex-col items-center gap-2 py-1">
             <span className="flex items-center gap-1 text-xs text-slate-500"><Lock className="h-3.5 w-3.5" /> {t(lang, 'enterPin')}</span>
             <div className="flex gap-3">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={`dot-${i}`} className={`h-4 w-4 rounded-full border-2 ${pin.length > i ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300 bg-slate-100'}`} />
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className={`h-4 w-4 rounded-full border-2 transition ${pin.length > idx ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300 bg-slate-100'}`} />
               ))}
             </div>
-            {error && <p className="text-center text-xs font-bold text-rose-600">{error}</p>}
-            {statusMsg && <p className="text-center text-xs font-bold text-emerald-700">{statusMsg}</p>}
+            {error && <p className="text-xs font-bold text-rose-600 text-center">{error}</p>}
+            {statusMsg && <p className="text-xs font-bold text-emerald-600 text-center">{statusMsg}</p>}
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            {KEYS.map((key) =>
-              key === '' ? (
-                <div key="empty-slot" />
-              ) : (
-                <button key={`digit-${key}`} type="button" disabled={isLocked || verifying} onClick={() => void handleDigit(key)} className="h-12 rounded-xl bg-slate-100 text-lg font-extrabold text-slate-900 active:bg-slate-200 disabled:opacity-40">
-                  {key}
-                </button>
-              )
-            )}
-            <button type="button" disabled={isLocked || verifying} onClick={() => setPin((p) => p.slice(0, -1))} aria-label="Backspace" className="flex h-12 items-center justify-center rounded-xl bg-rose-50 text-rose-600 disabled:opacity-40">
+            {KEYS.map((k, i) => (
+              <button
+                key={i}
+                type="button"
+                disabled={k === '' || isLocked || verifying}
+                onClick={() => void handleDigit(k)}
+                className={`flex min-h-[52px] items-center justify-center rounded-2xl text-lg font-extrabold transition active:scale-95 ${k === '' ? 'invisible' : 'bg-slate-100 text-slate-900 hover:bg-slate-200 disabled:opacity-40'}`}
+              >
+                {k}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={isLocked || verifying || pin.length === 0}
+              onClick={() => { setPin((p) => p.slice(0, -1)); setError(null); }}
+              aria-label="Delete digit"
+              className="flex min-h-[52px] items-center justify-center rounded-2xl bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40"
+            >
               <Delete className="h-5 w-5" />
             </button>
           </div>
 
           {role === 'owner' && (
-            <button type="button" onClick={() => { setRecovering(true); setError(null); setStatusMsg(null); }} className="flex w-full min-h-[36px] items-center justify-center gap-1 text-xs font-bold text-slate-500 hover:text-emerald-700">
-              <KeyRound className="h-3.5 w-3.5" /> {rec.forgot}
-            </button>
+            <div className="text-center pt-1">
+              <button type="button" onClick={() => { setRecovering(true); setError(null); }} className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline">
+                <KeyRound className="h-3.5 w-3.5" /> {rec.forgot}
+              </button>
+            </div>
           )}
         </>
       )}

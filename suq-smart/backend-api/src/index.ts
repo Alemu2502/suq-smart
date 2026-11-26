@@ -4,6 +4,7 @@ import { securityHeadersMiddleware, strictCorsMiddleware } from './middleware/se
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { healthRoutes } from './routes/health.routes';
 import { syncRoutes } from './routes/sync.routes';
+import { telegramRoutes } from './routes/telegram.routes';
 
 const app = new Hono<AppEnv>();
 
@@ -12,6 +13,7 @@ app.use('/api/*', strictCorsMiddleware);
 
 app.route('/api/health', healthRoutes);
 app.route('/api/sync', syncRoutes);
+app.route('/api/telegram', telegramRoutes);
 
 app.notFound(notFoundHandler);
 app.onError(errorHandler);

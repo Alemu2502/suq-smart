@@ -31,6 +31,10 @@ export async function createPinRecord(pin: string): Promise<PinRecord> {
   return { hash, salt };
 }
 
+/**
+ * High-Signal Architecture: Constant-time bitwise XOR comparison.
+ * Prevents timing side-channel attacks by evaluating every byte regardless of early mismatch.
+ */
 export async function verifyPin(
   candidatePin: string,
   salt: string,

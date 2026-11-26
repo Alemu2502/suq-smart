@@ -6,6 +6,7 @@ import { Language, ToastMessage } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
 import { ActiveTab, BottomNav } from './BottomNav';
+import { InstallAppPrompt } from './InstallAppPrompt';
 
 interface Props {
   lang: Language;
@@ -43,7 +44,7 @@ export function PosWorkspace({
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-slate-100 touch-manipulation">
-      <div className="mx-auto flex w-full max-w-md md:max-w-7xl min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-2.5 md:px-6 md:py-3.5 gap-3">
+      <div className="mx-auto flex w-full max-w-md md:max-w-7xl min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-2.5 md:px-6 md:py-3.5 gap-2.5">
         <header className="shrink-0 rounded-2xl bg-emerald-700 px-3.5 py-2.5 md:px-5 md:py-3 text-white shadow-sm flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-0.5">
             <h1 className="text-sm md:text-base font-extrabold truncate">{formatDisplayName(shopName, lang)}</h1>
@@ -74,6 +75,8 @@ export function PosWorkspace({
             <option value="am">አማርኛ</option><option value="om">Afaan Oromoo</option><option value="ti">ትግርኛ</option><option value="en">English</option>
           </select>
         </header>
+
+        <InstallAppPrompt lang={lang} />
 
         {toast && (
           <div role="status" className={`shrink-0 flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center text-xs font-bold text-white shadow-sm ${toast.type === 'error' ? 'bg-rose-600' : toast.type === 'success' ? 'bg-emerald-800' : 'bg-slate-900'}`}>

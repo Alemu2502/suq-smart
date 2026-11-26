@@ -50,11 +50,13 @@ export default function SuqSmartApp() {
       idbGetMeta<ShopProfile>('shop_profile'),
       idbGetMeta<Language>('ui_lang'),
       idbGetMeta<SubscriptionTier>('subscription_tier'),
+      idbGetMeta<UserRole>('active_session_role'),
     ])
-      .then(([savedShop, savedLang, savedTier]) => {
+      .then(([savedShop, savedLang, savedTier, savedRole]) => {
         if (savedShop) setShop(savedShop);
         if (savedLang) setLang(savedLang);
         if (savedTier) setTier(savedTier);
+        if (savedRole) setRole(savedRole);
       })
       .finally(() => setHydrated(true));
   }, []);
@@ -69,6 +71,16 @@ export default function SuqSmartApp() {
     void idbSetMeta('subscription_tier', nextTier);
   };
 
+  const handleUnlock = (unlockedRole: UserRole) => {
+    setRole(unlockedRole);
+    void idbSetMeta('active_session_role', unlockedRole);
+  };
+
+  const handleLockScreen = () => {
+    setRole(null);
+    void idbSetMeta('active_session_role', null);
+  };
+
   const handleRegister = async (newShop: ShopProfile, ownerPin: string) => {
     const [ownerPinRecord, helperPinRecord, deviceId] = await Promise.all([
       createPinRecord(ownerPin),
@@ -79,6 +91,7 @@ export default function SuqSmartApp() {
       idbSetMeta('shop_profile', newShop),
       idbSetMeta('owner_pin_record', ownerPinRecord),
       idbSetMeta('helper_pin_record', helperPinRecord),
+      idbSetMeta('active_session_role', 'owner'),
       enqueueOutboxEvent('shops', newShop.id, 'INSERT', { ...newShop, deviceId, tier }),
     ]);
     await store.reloadFromIdb();
@@ -91,7 +104,10 @@ export default function SuqSmartApp() {
     setDemoLoading(true);
     try {
       const demoShop = await seedDemoShop();
-      await store.reloadFromIdb();
+      await Promise.all([
+        idbSetMeta('active_session_role', 'owner'),
+        store.reloadFromIdb(),
+      ]);
       setShop(demoShop);
       setRole('owner');
       setTab('sell');
@@ -122,7 +138,7 @@ export default function SuqSmartApp() {
           demoLoading={demoLoading}
           onRegister={handleRegister}
           onLaunchDemo={handleLaunchDemo}
-          onUnlock={setRole}
+          onUnlock={handleUnlock}
         />
       ) : (
         <PosWorkspace
@@ -140,8 +156,8 @@ export default function SuqSmartApp() {
           {tab === 'sell' && <SellWorkspace lang={lang} role={role} products={store.products} cart={store.cart} onAddToCart={store.addToCart} onAdjustCartQty={store.adjustCartQty} onSetCartQty={store.setCartQty} onClearCart={store.clearCart} customers={store.customers} sales={store.sales} onCompleteSale={store.completeSale} onAssignCreditSale={store.assignCredit} />}
           {tab === 'credit' && <CreditLedgerTab lang={lang} role={role} shopName={shop.shopName} customers={store.customers} onAddCustomer={store.addCustomer} onRecordPayment={store.recordCreditPay} onEditDebt={store.editDebt} onUpdatePhone={store.updateCustomerPhone} onRemoveEntry={store.removeCreditEntry} onDeleteCustomer={store.deleteCustomer} onNotify={notify} />}
           {tab === 'stock' && <StockManagerTab lang={lang} role={role} products={store.products} onAddProduct={store.addProduct} onUpdateProduct={store.updateProduct} onDeleteProduct={store.deleteProduct} onQueueToSell={store.addToCart} onOpenAiScanner={() => setShowAi(true)} />}
-          {tab === 'reports' && <ReportsExpensesTab lang={lang} role={role} shopName={shop.shopName} sales={store.sales} expenses={store.expenses} onAddExpense={store.addExpense} onDeleteExpense={store.deleteExpense} onVoidSale={store.voidSale} onNotify={notify} />}
-          {tab === 'profile' && <ProfileSubscriptionTab lang={lang} shop={shop} role={role} activeTier={tier} onSelectTier={handleSelectTier} onLockScreen={() => setRole(null)} onNotify={notify} />}
+          {tab === 'reports' && <ReportsExpensesTab lang={lang} role={role} shopName={shop.shopName} subCity={shop.subCity} referralCode={shop.referralCode} sales={store.sales} expenses={store.expenses} customers={store.customers} onAddExpense={store.addExpense} onDeleteExpense={store.deleteExpense} onVoidSale={store.voidSale} onNotify={notify} />}
+          {tab === 'profile' && <ProfileSubscriptionTab lang={lang} shop={shop} role={role} activeTier={tier} sales={store.sales} expenses={store.expenses} customers={store.customers} onSelectTier={handleSelectTier} onLockScreen={handleLockScreen} onNotify={notify} />}
           {showAi && <AiScanReviewModal lang={lang} initialRows={DEMO_SCAN} onConfirmImport={(rows) => { store.importScannedRows(rows); setShowAi(false); }} onClose={() => setShowAi(false)} />}
         </PosWorkspace>
       )}

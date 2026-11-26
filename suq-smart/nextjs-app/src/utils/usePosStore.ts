@@ -11,7 +11,7 @@ import { idbGetAll, idbReplaceAll } from '@/db/idbStorage';
 import { enqueueOutboxEvent, flushOutboxBatch, getUnsyncedCount, makeUuid } from '@/db/syncEngine';
 import { clampQty, mulMoney, roundMoney, subMoney } from '@/utils/money';
 import {
-  applyPaymentToCustomers, buildScannedProducts, CHANNEL_TAG,
+  adjustCustomerBalance, applyPaymentToCustomers, buildScannedProducts, CHANNEL_TAG,
   removeEntryFromCustomers, stampCreditEntries, upsertCustomerDebt,
 } from '@/utils/posMutations';
 import { CartLine } from '@/components/pos/SellWorkspace';
@@ -89,6 +89,7 @@ export function usePosStore(
     setter: React.Dispatch<React.SetStateAction<T[]>>,
     updater: (prev: T[]) => T[]
   ) => {
+    if (!isLoaded) return;
     setter((prev) => {
       const next = updater(prev);
       void idbReplaceAll(storeName, next);
@@ -195,10 +196,9 @@ export function usePosStore(
   };
 
   const editDebt = (id: string, newTotal: number) => {
-    const clean = Math.max(0, roundMoney(newTotal));
-    let changed: Customer | undefined;
-    setAndSave('customers', setCustomers, (p) => p.map((c) => (c.id === id ? (changed = { ...c, totalDebt: clean, updatedAt: new Date().toISOString() }) : c)).filter((c) => c.totalDebt > 0));
-    if (changed) void queueOutbox('customers', id, 'UPDATE', { ...changed });
+    const res = adjustCustomerBalance(customers, id, newTotal, lang);
+    setAndSave('customers', setCustomers, () => res.next);
+    if (res.changed) void queueOutbox('customers', id, 'UPDATE', { ...res.changed });
     notify(t(lang, 'savedSuccess'), 'success');
   };
 

@@ -111,7 +111,7 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-sm font-extrabold text-amber-700">{displayDebt.toLocaleString()} ETB</span>
+          <span className={`rounded-lg px-2.5 py-1 text-sm font-extrabold ${displayDebt > 0 ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>{displayDebt.toLocaleString()} ETB</span>
           {role === 'owner' && onEditDebt && scope === 'all' && <button type="button" onClick={() => { setAmtInput(String(c.totalDebt)); setInlineErr(null); setMode('edit'); }} aria-label="Edit Debt" className="rounded-lg bg-sky-50 p-2 text-sky-700"><Pencil className="h-3.5 w-3.5" /></button>}
         </div>
       </div>

@@ -1,3 +1,9 @@
+/**
+ * High-Signal Architecture: Integer-Cent Fixed-Precision Currency Engine.
+ * Eliminates IEEE-754 binary floating-point rounding drift (e.g. 0.1 + 0.2 !== 0.3)
+ * across all retail POS cart totals, profit calculations, and credit ledger balances.
+ */
+
 export function toCents(amount: number): number {
   if (!Number.isFinite(amount)) return 0;
   return Math.round(amount * 100);

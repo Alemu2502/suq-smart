@@ -5,6 +5,7 @@ export type PaymentProvider = 'telebirr' | 'cbe' | 'mpesa';
 export type SubscriptionTier = 'tiny' | 'growing' | 'large';
 export type ProductUnit = 'pcs' | 'kg' | 'liter' | 'tasa';
 export type ToastType = 'success' | 'error' | 'info';
+export type TelegramCadence = 'instant' | 'daily' | 'weekly';
 
 export interface ToastMessage {
   id: number;

@@ -38,7 +38,7 @@ export function AuthGate({
             aria-label="Language"
             value={lang}
             onChange={(e) => onChangeLang(e.target.value as Language)}
-            className="relative z-20 shrink-0 min-h-[40px] rounded-xl border border-white/25 bg-emerald-900 px-3 py-2 text-xs font-bold text-white"
+            className="relative z-20 shrink-0 min-h-[40px] rounded-xl border border-white/25 bg-emerald-900 px-3 py-2 text-xs font-bold text-white shadow-sm"
           >
             <option value="am">አማርኛ</option>
             <option value="om">Afaan Oromoo</option>
@@ -48,20 +48,21 @@ export function AuthGate({
         </div>
 
         {!shop ? (
-          <ShopRegisterForm lang={lang} onCompleteRegistration={onRegister} />
+          <>
+            <ShopRegisterForm lang={lang} onCompleteRegistration={onRegister} />
+            <button
+              type="button"
+              disabled={demoLoading}
+              onClick={() => void onLaunchDemo()}
+              className="flex w-full min-h-[46px] items-center justify-center gap-2 rounded-2xl border border-amber-400/50 bg-amber-500/20 px-4 py-3 text-xs font-extrabold text-amber-200 backdrop-blur transition hover:bg-amber-500/30 active:scale-[0.99] disabled:opacity-60 shadow-sm"
+            >
+              {demoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-amber-300" />}
+              <span>{t(lang, 'tryDemoBtn')}</span>
+            </button>
+          </>
         ) : (
           <PinUnlockPad lang={lang} shop={shop} onUnlock={onUnlock} />
         )}
-
-        <button
-          type="button"
-          disabled={demoLoading}
-          onClick={() => void onLaunchDemo()}
-          className="flex w-full min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-amber-400/50 bg-amber-500/20 px-4 py-3 text-xs font-extrabold text-amber-200 backdrop-blur transition hover:bg-amber-500/30 active:scale-[0.99] disabled:opacity-60"
-        >
-          {demoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-amber-300" />}
-          <span>{t(lang, 'tryDemoBtn')}</span>
-        </button>
       </div>
     </div>
   );

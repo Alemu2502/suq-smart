@@ -13,10 +13,10 @@ interface ShopRegisterFormProps {
 }
 
 const REG_ERR: Record<Language, { shop: string; phone: string; pin: string }> = {
-  am: { shop: 'እባክዎ የሱቁን ስም ያስገቡ', phone: 'ትክክለኛ 10 አሃዝ ስልክ ያስገቡ (09... ወይም 07...)', pin: 'ባለ 4 አሃዝ የባለቤት PIN ያስገቡ (ለምሳሌ 1234)' },
+  am: { shop: 'እባክዎ የሱቁን ስም ያስገቡ', phone: 'ትክክለኛ 10 አሃዝ ስልክ ያስገቡ (09... ወይም 07...)', pin: 'ባለ 4 አሃዝ የባለቤት PIN ያስገቡ' },
   om: { shop: 'Maaloo maqaa suuqii galchi', phone: 'Bilbila sirrii galchi (09... ykn 07...)', pin: 'PIN abbaa dijiitii 4 galchi' },
   ti: { shop: 'በጃኹም ስም ዱኳን ኣእትዉ', phone: 'ቅኑዕ 10 ኣሃዝ ስልኪ ኣእቱ (09... ወይ 07...)', pin: '4 ኣሃዝ PIN ዋና ኣእቱ' },
-  en: { shop: 'Please enter your shop name', phone: 'Enter valid 10-digit Ethiopian phone (09... or 07...)', pin: 'Enter a 4-digit Owner PIN (e.g. 1234)' },
+  en: { shop: 'Please enter your shop name', phone: 'Enter valid 10-digit Ethiopian phone (09... or 07...)', pin: 'Enter a 4-digit Owner PIN' },
 };
 
 export function ShopRegisterForm({ lang, onCompleteRegistration }: ShopRegisterFormProps) {

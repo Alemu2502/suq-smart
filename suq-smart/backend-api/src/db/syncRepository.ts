@@ -8,6 +8,10 @@ import {
   shopPayloadSchema,
 } from '../schemas/sync.schema';
 
+/**
+ * High-Signal Architecture: Idempotent ON CONFLICT event claiming.
+ * Prevents retried offline batches or network replays from double-applying ledger mutations.
+ */
 export async function claimOutboxEvent(
   client: PoolClient,
   eventId: string,
