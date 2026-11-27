@@ -48,10 +48,11 @@ export function calcCustomerSplit(c: Customer) {
     paidLeftCents -= appliedCents;
   }
 
+  const unclassifiedDebt = Math.max(0, subMoney(c.totalDebt, addMoney(grossDubie, grossBidr)));
   return {
     grossDubie,
     paidDubie,
-    remDubie: Math.max(0, subMoney(grossDubie, paidDubie)),
+    remDubie: addMoney(Math.max(0, subMoney(grossDubie, paidDubie)), unclassifiedDebt),
     grossBidr,
     paidBidr,
     remBidr: Math.max(0, subMoney(grossBidr, paidBidr)),

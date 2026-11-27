@@ -13,17 +13,13 @@ import { StockManagerTab } from '@/components/pos/StockManagerTab';
 import { ReportsExpensesTab } from '@/components/pos/ReportsExpensesTab';
 import { ProfileSubscriptionTab } from '@/components/pos/ProfileSubscriptionTab';
 import { AiScanReviewModal } from '@/components/pos/AiScanReviewModal';
+import { CameraScannerModal } from '@/components/pos/CameraScannerModal';
 import { ActiveTab } from '@/components/pos/BottomNav';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { idbGetMeta, idbSetMeta } from '@/db/idbStorage';
 import { createPinRecord } from '@/utils/pinCrypto';
 import { enqueueOutboxEvent, getOrCreateDeviceId } from '@/db/syncEngine';
 import { seedDemoShop } from '@/utils/demoSeed';
-
-const DEMO_SCAN: ScannedLedgerRow[] = [
-  { tempId: '1', name: 'መኮሮኒ 1 ኪሎ', qty: 20, buyingCost: 68, sellingPrice: 85, lowConfidence: false },
-  { tempId: '2', name: 'ሳሙና 250g', qty: 30, buyingCost: 42, sellingPrice: 55, lowConfidence: true },
-];
 
 export default function SuqSmartApp() {
   const [hydrated, setHydrated] = useState(false);
@@ -34,6 +30,8 @@ export default function SuqSmartApp() {
   const [tier, setTier] = useState<SubscriptionTier>('starter');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showAi, setShowAi] = useState(false);
+  const [showAiCamera, setShowAiCamera] = useState(false);
+  const [scannedRows, setScannedRows] = useState<ScannedLedgerRow[]>([]);
   const [demoLoading, setDemoLoading] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -96,6 +94,7 @@ export default function SuqSmartApp() {
     setShop(newShop);
     setRole('owner');
     notify(t(lang, 'savedSuccess'), 'success');
+    await store.syncNow(false);
   };
 
   const handleLaunchDemo = async () => {
@@ -153,10 +152,11 @@ export default function SuqSmartApp() {
         >
           {tab === 'sell' && <SellWorkspace lang={lang} role={role} products={store.products} cart={store.cart} onAddToCart={store.addToCart} onAdjustCartQty={store.adjustCartQty} onSetCartQty={store.setCartQty} onClearCart={store.clearCart} customers={store.customers} sales={store.sales} onCompleteSale={store.completeSale} onAssignCreditSale={store.assignCredit} />}
           {tab === 'credit' && <CreditLedgerTab lang={lang} role={role} shopName={shop.shopName} customers={store.customers} onAddCustomer={store.addCustomer} onRecordPayment={store.recordCreditPay} onEditDebt={store.editDebt} onUpdatePhone={store.updateCustomerPhone} onRemoveEntry={store.removeCreditEntry} onDeleteCustomer={store.deleteCustomer} onNotify={notify} />}
-          {tab === 'stock' && <StockManagerTab lang={lang} role={role} products={store.products} onAddProduct={store.addProduct} onUpdateProduct={store.updateProduct} onDeleteProduct={store.deleteProduct} onQueueToSell={store.addToCart} onOpenAiScanner={() => setShowAi(true)} />}
-          {tab === 'reports' && <ReportsExpensesTab lang={lang} role={role} shopName={shop.shopName} subCity={shop.subCity} referralCode={shop.referralCode} sales={store.sales} expenses={store.expenses} customers={store.customers} onAddExpense={store.addExpense} onDeleteExpense={store.deleteExpense} onVoidSale={store.voidSale} onNotify={notify} />}
+          {tab === 'stock' && <StockManagerTab lang={lang} role={role} products={store.products} onAddProduct={store.addProduct} onUpdateProduct={store.updateProduct} onDeleteProduct={store.deleteProduct} onQueueToSell={store.addToCart} onOpenAiScanner={() => setShowAiCamera(true)} />}
+          {tab === 'reports' && <ReportsExpensesTab lang={lang} role={role} shopName={shop.shopName} sales={store.sales} expenses={store.expenses} onAddExpense={store.addExpense} onDeleteExpense={store.deleteExpense} onVoidSale={store.voidSale} onNotify={notify} />}
           {tab === 'profile' && <ProfileSubscriptionTab lang={lang} shop={shop} role={role} activeTier={tier} onSelectTier={handleSelectTier} onLockScreen={handleLockScreen} onNotify={notify} />}
-          {showAi && <AiScanReviewModal lang={lang} initialRows={DEMO_SCAN} onConfirmImport={(rows) => { store.importScannedRows(rows); setShowAi(false); }} onClose={() => setShowAi(false)} />}
+          {showAiCamera && <CameraScannerModal lang={lang} onRowsExtracted={(rows, usedFallback) => { setScannedRows(rows); setShowAiCamera(false); setShowAi(true); if (usedFallback) notify(t(lang, 'scanOfflineFallback'), 'info'); }} onClose={() => setShowAiCamera(false)} />}
+          {showAi && <AiScanReviewModal lang={lang} initialRows={scannedRows} onConfirmImport={(rows) => { store.importScannedRows(rows); setShowAi(false); }} onClose={() => setShowAi(false)} />}
         </PosWorkspace>
       )}
     </ErrorBoundary>

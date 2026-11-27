@@ -19,12 +19,14 @@ export function AiScanReviewModal({
   onClose,
 }: AiScanReviewModalProps) {
   const [rows, setRows] = useState<ScannedLedgerRow[]>(initialRows);
+  const [error, setError] = useState<string | null>(null);
 
   const updateField = <K extends keyof ScannedLedgerRow>(
     tempId: string,
     field: K,
     value: ScannedLedgerRow[K]
   ) => {
+    setError(null);
     setRows((prev) =>
       prev.map((row) =>
         row.tempId === tempId ? { ...row, [field]: value, lowConfidence: false } : row
@@ -37,9 +39,14 @@ export function AiScanReviewModal({
   };
 
   const handleSaveAll = () => {
-    const valid = rows.filter((r) => r.name.trim().length > 0 && r.sellingPrice > 0);
-    if (valid.length === 0) return;
-    onConfirmImport(valid);
+    const valid = rows.length > 0 && rows.every((row) =>
+      row.name.trim().length > 0 &&
+      Number.isFinite(row.qty) && row.qty > 0 &&
+      Number.isFinite(row.buyingCost) && row.buyingCost >= 0 &&
+      Number.isFinite(row.sellingPrice) && row.sellingPrice > 0
+    );
+    if (!valid) { setError(t(lang, 'scanInvalidRows')); return; }
+    onConfirmImport(rows);
   };
 
   return (
@@ -75,6 +82,8 @@ export function AiScanReviewModal({
               <div className="flex items-center justify-between gap-2">
                 <input
                   type="text"
+                  aria-label={t(lang, 'scanName')}
+                  placeholder={t(lang, 'scanName')}
                   value={row.name}
                   onChange={(e) => updateField(row.tempId, 'name', e.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-900"
@@ -92,45 +101,46 @@ export function AiScanReviewModal({
               {row.lowConfidence && (
                 <p className="flex items-center gap-1 text-xs font-medium text-amber-800">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  Check handwriting accuracy before saving
+                  {t(lang, 'scanCheck')}
                 </p>
               )}
 
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <label className="flex flex-col gap-1 text-slate-600">
-                  Qty
+                  {t(lang, 'scanQty')}
                   <input
                     type="number"
-                    min={1}
+                    min={0.01}
+                    step="0.01"
                     value={row.qty}
                     onChange={(e) =>
-                      updateField(row.tempId, 'qty', Math.max(1, Number(e.target.value)))
+                      updateField(row.tempId, 'qty', Number.isFinite(Number(e.target.value)) ? Math.max(0, Number(e.target.value)) : 0)
                     }
                     className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold text-slate-900"
                   />
                 </label>
 
                 <label className="flex flex-col gap-1 text-slate-600">
-                  Cost (ETB)
+                  {t(lang, 'scanBuyCost')}
                   <input
                     type="number"
                     min={0}
                     value={row.buyingCost}
                     onChange={(e) =>
-                      updateField(row.tempId, 'buyingCost', Math.max(0, Number(e.target.value)))
+                      updateField(row.tempId, 'buyingCost', Number.isFinite(Number(e.target.value)) ? Math.max(0, Number(e.target.value)) : 0)
                     }
                     className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold text-slate-900"
                   />
                 </label>
 
                 <label className="flex flex-col gap-1 text-slate-600">
-                  Sell (ETB)
+                  {t(lang, 'scanSellPrice')}
                   <input
                     type="number"
                     min={1}
                     value={row.sellingPrice}
                     onChange={(e) =>
-                      updateField(row.tempId, 'sellingPrice', Math.max(0, Number(e.target.value)))
+                      updateField(row.tempId, 'sellingPrice', Number.isFinite(Number(e.target.value)) ? Math.max(0, Number(e.target.value)) : 0)
                     }
                     className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold text-emerald-700"
                   />
@@ -142,6 +152,7 @@ export function AiScanReviewModal({
 
         {/* Footer Confirm */}
         <div className="border-t border-slate-200 bg-white p-3">
+          {error && <p role="alert" className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{error}</p>}
           <button
             type="button"
             disabled={rows.length === 0}
@@ -149,7 +160,7 @@ export function AiScanReviewModal({
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-sm disabled:opacity-40 active:scale-95 transition"
           >
             <Check className="h-5 w-5" />
-            Save All ({rows.length})
+            {t(lang, 'scanImport')} ({rows.length})
           </button>
         </div>
       </div>

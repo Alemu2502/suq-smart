@@ -1,11 +1,11 @@
-# SuqSmart (ሱቅ ስማርት) — Offline-First Retail POS, Dubie Credit Ledger & Telegram Reporting
+# SuqSmart (ሱቅ ስማርት) — Offline-First Retail POS and Telegram Reports
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black?style=flat&logo=next.js)](https://nextjs.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-Hono-F38020?style=flat&logo=cloudflare)](https://workers.cloudflare.com/)
 [![Neon PostgreSQL](https://img.shields.io/badge/Neon-Serverless_Postgres-00E599?style=flat&logo=postgresql)](https://neon.tech/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x_Strict-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
 [![PWA Ready](https://img.shields.io/badge/PWA-Cross_Platform-047857?style=flat&logo=pwa)](https://web.dev/progressive-web-apps/)
-[![Telegram Bot](https://img.shields.io/badge/Telegram_Bot-@SuqSmartBot-24A1DE?style=flat&logo=telegram)](https://t.me/SuqSmartBot)
+[![Telegram Bot](https://img.shields.io/badge/Telegram_Bot-@suqsmart__addis__bot-24A1DE?style=flat&logo=telegram)](https://t.me/suqsmart_addis_bot)
 
 > **Production-grade, offline-first Point of Sale (POS), Dubie/Bidr credit ledger, and Telegram daily/weekly business report engine engineered specifically for Ethiopian retail merchants.** Built to withstand intermittent 2G/3G connectivity, frequent power fluctuations, and bilingual retail operations in **Amharic (አማርኛ), Afaan Oromoo, Tigrinya (ትግርኛ), and English**.
 
@@ -41,24 +41,26 @@ flowchart TD
         SecurityMW["Security Headers + Dynamic Origin CORS"]
         ZodVal["Zod Strict Schema Validation"]
         SyncCtrl["POST /api/sync/push"]
-        TgCtrl["POST /api/telegram/webhook & /send-report"]
+        TgCtrl["POST /api/telegram/webhook"]
+        AiCtrl["POST /api/ai/scan-ledger"]
         
         OnlineCheck -- "Batched Push (Device ID)" --> SecurityMW
         SecurityMW --> Hono
         Hono --> ZodVal
         ZodVal --> SyncCtrl
         Hono --> TgCtrl
+        Hono --> AiCtrl
     end
 
     subgraph Telegram["Telegram Bot Platform"]
-        Bot["@SuqSmartBot (Daily, Weekly & Instant Reports)"]
+        Bot["@suqsmart_addis_bot (12 commands, 4 languages)"]
         TgCtrl -.-> Bot
     end
 
     subgraph Neon["Data Layer (Neon Serverless PostgreSQL)"]
         Tx["ACID Database Transaction"]
         EventDedupe[("processed_outbox_events (ON CONFLICT DO NOTHING)")]
-        RelationalTables[("shops, products, sales, customers, expenses, payment_verifications")]
+        RelationalTables[("shops, products, sales, customers, expenses, payment_verifications, telegram_chat_settings")]
         
         SyncCtrl --> Tx
         TgCtrl --> Tx
@@ -94,16 +96,16 @@ The codebase is engineered to senior architectural standards with crisp, high-si
 
 ### Credit Math: `recordCreditPay` vs. `editDebt`
 - **Partial Payments (`recordCreditPay`)**: Subtracted cleanly using integer-cent subtraction (`subMoney`). Zero-balance customers remain preserved in the customer database for future credit cycles.
-- **Direct Balance Edits (`editDebt`)**: Automatically records an explicit `'Balance Adjustment'` entry (`የሂሳብ ማስተካከያ`) with the exact signed delta, providing an immutable audit trail of owner adjustments.
+- **Direct Balance Edits (`editDebt`)**: Update the remaining balance directly using rounded integer-cent math. They do not create a payment or synthetic ledger entry.
 
-### Telegram Daily/Weekly Report Integration (@SuqSmartBot)
-- **Owners can select report cadence** in `ProfileSubscriptionTab.tsx` or `ReportsExpensesTab.tsx`:
-  - `daily` (ዕለታዊ — 8:00 PM evening rollup)
-  - `weekly` (ሳምንታዊ — weekly financial summary)
-  - `instant` (ፈጣን — immediate snapshot)
-- **1-Click Deep Linking**: Opens `https://t.me/SuqSmartBot?start=<referralCode>` or allows copying `/link <referralCode>`.
-- **Cloudflare Edge Webhook (`POST /api/telegram/webhook`)**: Parses `/start <referral_code>` or `/link <referral_code>`, looks up the shop in Neon PostgreSQL, and binds `telegram_chat_id`.
-- **Graceful Fallback**: When `TELEGRAM_BOT_TOKEN` is unset, `POST /api/telegram/send-report` responds with a formatted Ethiopian Calendar (ዓ.ም) preview modal with a 1-click clipboard copy button.
+### Telegram bot commands
+- Profile and Reports link to the bot; reports are requested from the bot chat rather than sent redundantly from the Reports screen.
+- `/start <referralCode>` links a shop to its Telegram chat. `/help`, `/menu`, `/daily`, `/weekly`, `/monthly`, `/alltime`, `/custom YYYY-MM-DD YYYY-MM-DD`, `/credit`, `/stock`, `/expenses`, and `/lang` are supported in Amharic, Afaan Oromoo, Tigrinya, and English.
+- Inline keyboards expose report, ledger, inventory, and language actions. Language preferences are stored in `telegram_chat_settings`.
+
+### Ledger photo scanning
+- The app captures a notebook/receipt photo and posts it to `/api/ai/scan-ledger`. Configure `AI_SCAN_API_URL` on the Worker to enable extraction; the service expects `{ "rows": [{ "name": "...", "qty": 1, "buyingCost": 1, "sellingPrice": 1 }] }`.
+- When the extraction service is not configured or available, the app opens an editable row for manual entry. Uploaded images are forwarded only to the explicitly configured endpoint.
 
 ---
 
@@ -113,7 +115,7 @@ The codebase is engineered to senior architectural standards with crisp, high-si
 - Pixel-perfect typography and touch ergonomics across AuthGate and all 5 tabs: **Sell**, **Credit / Dubie**, **Stock**, **Reports**, and **Profile**.
 - Safe-area inset handling for modern mobile viewports (iOS Safari navigation bars and Android gestures).
 
-### Cross-Platform PWA Installation (`InstallAppPrompt.tsx`)
+### Cross-Platform PWA Installation (`InstallAppModal.tsx`)
 - **Android / Chrome / Edge**: Captures native `beforeinstallprompt` and renders a sleek 1-click "Install App" pill.
 - **iOS Safari**: Automatically detects iOS devices and renders an intuitive 2-step visual prompt:
   1. *Tap the Share icon in the Safari toolbar*
@@ -121,18 +123,31 @@ The codebase is engineered to senior architectural standards with crisp, high-si
 - **Service Worker (`public/sw.js`)**: Pre-caches application shell, icons, and webmanifest for instant offline launch.
 
 ### Privacy & Clean Onboarding
-- Zero hardcoded demo PINs (`1234` / `0000`) on lock screens or registration dialogs.
-- Masked phone numbers on profile headers (`09•• •••• 67`) to prevent over-the-shoulder data leaks in busy market stalls.
+- No default demo PINs are created; missing PINs must be set or recovered by the owner.
+- Owner phone numbers are not shown on profile or lock screens.
 - Clean first-time onboarding screen featuring a single "Try Live Demo Shop (1-Click)" button.
 
-### 100% Native 4-Language Translations
-Fully audited translations across **Amharic (አማርኛ)**, **Afaan Oromoo**, **Tigrinya (ትግርኛ)**, and **English**, covering every label, keypad action, toast notification, and error message.
+### Four-language interface
+The interface supports **Amharic (አማርኛ)**, **Afaan Oromoo**, **Tigrinya (ትግርኛ)**, and **English**.
 
 ---
 
-## 5. Directory Structure & Naming Conventions
+## 5. Runtime configuration
 
-Strictly enforces **PascalCase.tsx** for React components and **camelCase.ts** for utilities, hooks, and services. Every file is focused and maintained under 180–220 lines (excluding static i18n/SQL definitions):
+Set the Worker secrets and apply both database migrations before enabling Telegram linking and reports:
+
+```powershell
+Set-Location backend-api
+npx wrangler secret put DATABASE_URL
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+npx wrangler secret put AI_SCAN_API_URL
+npx wrangler secret put AI_SCAN_API_KEY
+```
+
+Set `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` in the web build to override the default bot username. Set `NEXT_PUBLIC_API_URL` to the Worker origin. The AI scan endpoint and API key are optional; without them, users can complete the import manually.
+
+## 6. Directory Structure
 
 ```
 suq-smart/
@@ -140,14 +155,15 @@ suq-smart/
 ├── README.md                                  # Production architecture guide
 ├── backend-api/                               # Cloudflare Workers + Hono Backend
 │   ├── migrations/
-│   │   └── 0001_init.sql                      # 10-table PostgreSQL relational schema
+│   │   ├── 0001_init.sql
+│   │   └── 0002_telegram_bot.sql
 │   ├── src/
-│   │   ├── controllers/                       # Handlers (health, sync, telegram)
+│   │   ├── controllers/                       # Health, sync, Telegram, and AI scan handlers
 │   │   ├── db/                                # Neon client & sync repository
 │   │   ├── middleware/                        # Security headers, CORS & error handlers
-│   │   ├── routes/                            # Hono routers (health, sync, telegram)
+│   │   ├── routes/                            # Hono routers
 │   │   ├── schemas/                           # Zod validation schemas
-│   │   ├── services/                          # Sync & Telegram report services
+│   │   ├── services/                          # Sync, Telegram bot, and AI scan services
 │   │   ├── types/                             # Environment bindings
 │   │   └── index.ts                           # Serverless entrypoint
 │   ├── wrangler.toml                          # Worker configuration
@@ -158,17 +174,17 @@ suq-smart/
     │   └── sw.js                              # Service worker asset cache
     ├── src/
     │   ├── app/
-    │   │   ├── api/telegram/send-report/      # Local Next.js Telegram reporting route
+    │   │   ├── api/ai/scan-ledger/            # Next.js AI scan proxy
     │   │   ├── layout.tsx                     # PWA metadata & manifest links
     │   │   ├── page.tsx                       # Master hydrated POS state coordinator
     │   │   └── globals.css
     │   ├── components/pos/                    # Touch-optimised POS components
     │   │   ├── AuthGate.tsx                   # Lock screen & registration gateway
-    │   │   ├── InstallAppPrompt.tsx           # Android & iOS Safari PWA install guide
+    │   │   ├── InstallAppModal.tsx            # Android & iOS Safari PWA install guide
     │   │   ├── SellWorkspace.tsx              # Cart & keypad transaction workflow
     │   │   ├── CreditLedgerTab.tsx            # Dubie & Bidr credit accounts
     │   │   ├── StockManagerTab.tsx            # Inventory & price manager
-    │   │   ├── ReportsExpensesTab.tsx         # Financial summaries & Telegram trigger
+    │   │   ├── ReportsExpensesTab.tsx         # Financial summaries and PDF export
     │   │   └── ProfileSubscriptionTab.tsx     # Tier manager & Telegram bot configuration
     │   ├── db/
     │   │   ├── idbStorage.ts                  # Serialized IndexedDB transaction queue
@@ -181,36 +197,24 @@ suq-smart/
 
 ---
 
-## 6. Verification & Build Gate
+## 7. Verification & Build Gate
 
-Both `nextjs-app` and `backend-api` pass type-checking, linting, and production builds with **status 0**:
-
-```bash
+```powershell
 # Verify Frontend
-cd nextjs-app
-npm run typecheck    # tsc --noEmit (Status: 0, zero errors)
-npm run lint         # eslint (Status: 0, zero warnings/errors)
-npm run build        # next build (Status: 0, optimized standalone output)
+Set-Location nextjs-app
+npm run typecheck
+npm run lint
+npm run build
 
 # Verify Backend
-cd ../backend-api
-npm run typecheck    # tsc --noEmit (Status: 0, zero errors)
-npm run lint         # tsc --noEmit (Status: 0, zero errors)
-npm run build        # tsc --noEmit (Status: 0, zero errors)
+Set-Location ..\backend-api
+npm run typecheck
+npm run lint
+npm run build
 ```
-
-| Target | Command | Status | Result |
-|---|---|---|---|
-| Frontend TypeScript | `npm run typecheck` in `nextjs-app` | ✅ Pass | 0 errors (`strict: true`) |
-| Frontend Linter | `npm run lint` in `nextjs-app` | ✅ Pass | 0 warnings, 0 errors |
-| Frontend Production Build | `npm run build` in `nextjs-app` | ✅ Pass | Prerendered static & dynamic API routes |
-| Backend TypeScript | `npm run typecheck` in `backend-api` | ✅ Pass | 0 errors (`strict: true`) |
-| Backend Linter | `npm run lint` in `backend-api` | ✅ Pass | 0 errors (`strict: true`) |
-| Backend Build | `npm run build` in `backend-api` | ✅ Pass | Cloudflare Worker bundle ready |
-| Database Migration | `0001_init.sql` | ✅ Verified | 10 Relational tables + `telegram_chat_id` |
 
 ---
 
-## 7. License
+## 8. License
 
 Proprietary — Developed for Ethiopian Retail Digitalization. All rights reserved.

@@ -34,7 +34,7 @@ export const shopPayloadSchema = z.object({
   subCity: z.string().min(1).max(80).default('Addis Ababa'),
   ownerPhone: z.string().min(8).max(20),
   referralCode: z.string().min(3).max(20),
-  tier: z.enum(['tiny', 'growing', 'large']).default('tiny'),
+  tier: z.enum(['starter', 'pro']).default('starter'),
 });
 
 export const productPayloadSchema = z.object({

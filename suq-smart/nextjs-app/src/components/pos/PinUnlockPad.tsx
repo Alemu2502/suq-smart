@@ -24,6 +24,12 @@ interface PinUnlockPadProps {
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
 const LOCK_KEY = 'pin_unlock_lock';
+const MISSING_PIN: Record<Language, { owner: string; helper: string }> = {
+  am: { owner: 'የPIN ቁጥር አልተዘጋጀም። «PIN ረስተዋል?» በመጫን ያዘጋጁ።', helper: 'የረዳት PIN አልተዘጋጀም። ባለቤቱ እንዲያዘጋጅ ይጠይቁ።' },
+  om: { owner: 'PIN hin qophoofne. “PIN Irraanfattee?” filadhu.', helper: 'PIN gargaaraa hin qophoofne. Abbaa suuqii gaafadhu.' },
+  ti: { owner: 'PIN ኣይተዳለወን። «PIN ረሲዕካ?» ብምጥዋቕ ኣዳልዉ።', helper: 'PIN ሓጋዚ ኣይተዳለወን። ዋና ከዳልዎ ሕተቱ።' },
+  en: { owner: 'No PIN is set. Use “Forgot PIN?” to create one.', helper: 'No helper PIN is set. Ask the owner to create one.' },
+};
 
 const RECOVERY_COPY: Record<Language, { forgot: string; phonePh: string; newPinPh: string; resetBtn: string; badPhone: string; badPin: string; done: string }> = {
   am: { forgot: 'PIN ረስተዋል?', phonePh: 'የተመዘገበ የባለቤት ስልክ ያስገቡ', newPinPh: 'አዲስ ባለ 4 አሃዝ PIN', resetBtn: 'PIN ቀይር', badPhone: 'የተመዘገበው ስልክ ትክክል አይደለም', badPin: 'ባለ 4 አሃዝ ቁጥር ያስገቡ', done: 'PIN ተቀይሯል — አሁን ይግቡ' },
@@ -71,10 +77,11 @@ export function PinUnlockPad({ lang, shop, onUnlock }: PinUnlockPadProps) {
       setVerifying(true);
       try {
         const metaKey = role === 'owner' ? 'owner_pin_record' : 'helper_pin_record';
-        let record = await idbGetMeta<PinRecord>(metaKey);
+        const record = await idbGetMeta<PinRecord>(metaKey);
         if (!record) {
-          record = await createPinRecord(role === 'owner' ? '1234' : '0000');
-          await idbSetMeta(metaKey, record);
+          setPin('');
+          setError(MISSING_PIN[lang][role]);
+          return;
         }
 
         const valid = await verifyPin(next, record.salt, record.hash);
@@ -103,7 +110,7 @@ export function PinUnlockPad({ lang, shop, onUnlock }: PinUnlockPadProps) {
 
   const handleReset = async () => {
     setError(null);
-    if (sanitizeEtPhone(recPhone) !== sanitizeEtPhone(shop.ownerPhone)) { setError(rec.badPhone); return; }
+    if (!shop.ownerPhone || sanitizeEtPhone(recPhone) !== sanitizeEtPhone(shop.ownerPhone)) { setError(rec.badPhone); return; }
     if (!/^\d{4}$/.test(recPin)) { setError(rec.badPin); return; }
     const nextRecord = await createPinRecord(recPin);
     await Promise.all([

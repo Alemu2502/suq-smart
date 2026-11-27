@@ -15,11 +15,11 @@ interface InstallAppModalProps {
   lang: Language;
 }
 
-const MODAL_COPY: Record<Language, { installBtn: string; notNowBtn: string }> = {
-  am: { installBtn: 'ወደ ስልክ ጫን', notNowBtn: 'ይቅር' },
-  om: { installBtn: 'Bilbila Irratti Feʼi', notNowBtn: 'Booda' },
-  ti: { installBtn: 'ናብ ስልኪ ጽዓን', notNowBtn: 'ይቕረ' },
-  en: { installBtn: 'Install App', notNowBtn: 'Not Now' },
+const MODAL_COPY: Record<Language, { notNowBtn: string; storageError: string }> = {
+  am: { notNowBtn: 'ይቅር', storageError: 'ምርጫዎን ማስቀመጥ አልተቻለም።' },
+  om: { notNowBtn: 'Booda', storageError: 'Filannoo keessan olkaaʼuun hin dandaʼamne.' },
+  ti: { notNowBtn: 'ይቕረ', storageError: 'ምርጫኹም ክዕቀብ ኣይከኣለን።' },
+  en: { notNowBtn: 'Not Now', storageError: 'Could not save your preference.' },
 };
 
 const subscribeStandalone = (callback: () => void) => {
@@ -31,21 +31,27 @@ const subscribeStandalone = (callback: () => void) => {
 
 const getStandaloneSnapshot = () => {
   if (typeof window === 'undefined') return false;
+  const legacyNavigator = navigator as Navigator & { standalone?: boolean };
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
-    Boolean((navigator as unknown as { standalone?: boolean }).standalone)
+    Boolean(legacyNavigator.standalone)
   );
+};
+
+const subscribeIos = () => () => {};
+const getIosSnapshot = () => {
+  if (typeof navigator === 'undefined') return false;
+  const legacyWindow = window as Window & { MSStream?: unknown };
+  return /iphone|ipad|ipod/i.test(navigator.userAgent) && !legacyWindow.MSStream;
 };
 
 export function InstallAppModal({ lang }: InstallAppModalProps) {
   const isStandalone = useSyncExternalStore(subscribeStandalone, getStandaloneSnapshot, () => false);
+  const isIos = useSyncExternalStore(subscribeIos, getIosSnapshot, () => false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(true);
-  const [isIos] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    const ua = navigator.userAgent.toLowerCase();
-    return /iphone|ipad|ipod/.test(ua) && !(window as unknown as { MSStream?: unknown }).MSStream;
-  });
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const copy = MODAL_COPY[lang];
 
   useEffect(() => {
     if (isStandalone) return;
@@ -54,11 +60,11 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
       navigator.serviceWorker.register('/sw.js').catch(() => undefined);
     }
 
-    void idbGetMeta<number>('pwa_dismissed_at').then((savedTime) => {
-      const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
-      if (!savedTime || Date.now() - savedTime > threeDaysMs) {
-        setDismissed(false);
-      }
+    void idbGetMeta<boolean>('pwa_dismissed').then((wasDismissed) => {
+      if (!wasDismissed) setDismissed(false);
+    }).catch(() => {
+      setDismissed(false);
+      setStorageError(MODAL_COPY[lang].storageError);
     });
 
     const handleBeforeInstall = (e: Event) => {
@@ -68,11 +74,16 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-  }, [isStandalone]);
+  }, [isStandalone, lang]);
 
-  const handleDismiss = () => {
-    setDismissed(true);
-    void idbSetMeta('pwa_dismissed_at', Date.now());
+  const handleDismiss = async () => {
+    setStorageError(null);
+    try {
+      await idbSetMeta('pwa_dismissed', true);
+      setDismissed(true);
+    } catch {
+      setStorageError(copy.storageError);
+    }
   };
 
   const handleInstallClick = async () => {
@@ -80,15 +91,20 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
     await deferredPrompt.prompt();
     const choice = await deferredPrompt.userChoice;
     if (choice.outcome === 'accepted') {
+      try {
+        await idbSetMeta('pwa_dismissed', true);
+        setDeferredPrompt(null);
+        setDismissed(true);
+      } catch {
+        setStorageError(copy.storageError);
+      }
+    } else {
       setDeferredPrompt(null);
-      setDismissed(true);
     }
   };
 
   if (isStandalone || dismissed) return null;
   if (!deferredPrompt && !isIos) return null;
-
-  const copy = MODAL_COPY[lang] ?? MODAL_COPY.am;
 
   return (
     <div
@@ -118,11 +134,12 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
           </div>
         </div>
       )}
+      {storageError && <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-xs font-bold text-rose-200">{storageError}</p>}
 
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={handleDismiss}
+          onClick={() => void handleDismiss()}
           className="min-h-[38px] rounded-xl bg-white/10 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/20 active:scale-95"
         >
           {copy.notNowBtn}
@@ -131,10 +148,10 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
           <button
             type="button"
             onClick={() => void handleInstallClick()}
-            className="flex flex-1 min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white shadow hover:bg-emerald-500 active:scale-95"
+            className="flex flex-1 min-h-[50px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-extrabold text-white shadow hover:bg-emerald-500 active:scale-95"
           >
             <Download className="h-3.5 w-3.5" />
-            <span>{copy.installBtn}</span>
+            <span>Install App / ወደ ስልክ ጫን</span>
           </button>
         )}
       </div>

@@ -28,7 +28,7 @@ export const PROFILE_COPY: Record<
     connectBot: 'የቴሌግራም ቦት ያገናኙ',
     ref: 'የግብዣ ሽልማት ኮድ',
     refDesc: 'የጋበዙት ሱቅ ሲከፍል +10 ነጻ ቀናት (ወይም 30% ኮሚሽን) ያግኙ።',
-    plans: 'የወርሃዊ ክፍያ እቅዶች (14 ቀን ነጻ ሙከራ)',
+    plans: 'የወርሃዊ ክፍያ እቅዶች (30 ቀን ነጻ ሙከራ)',
     pin: 'የPIN ቁጥር መቀየሪያ',
     oPin: 'የባለቤት PIN',
     hPin: 'የረዳት PIN',

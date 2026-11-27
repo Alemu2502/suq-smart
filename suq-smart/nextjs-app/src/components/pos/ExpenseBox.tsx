@@ -19,6 +19,13 @@ const EXP_TITLE: Record<Language, string> = { am: 'ወጪዎች', om: 'Baasiiwwa
 export function ExpenseBox({ lang, role, expenses, onAddExpense, onDeleteExpense }: ExpenseBoxProps) {
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const deleteCopy: Record<Language, { confirm: string; yes: string; cancel: string }> = {
+    am: { confirm: 'ይህን ወጪ ማጥፋት ይፈልጋሉ?', yes: 'አጥፋ', cancel: 'ይቅር' },
+    om: { confirm: 'Baasii kana haquu barbaaddaa?', yes: 'Haqi', cancel: 'Dhiisi' },
+    ti: { confirm: 'እዚ ወጻኢ ክትስርዞ ትደሊ?', yes: 'ስርዝ', cancel: 'ሰርዝ' },
+    en: { confirm: 'Delete this expense?', yes: 'Delete', cancel: 'Cancel' },
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,7 +53,15 @@ export function ExpenseBox({ lang, role, expenses, onAddExpense, onDeleteExpense
               <span className="text-slate-700 font-semibold truncate flex-1">{e.label}</span>
               <span className="font-extrabold text-rose-600 shrink-0">{e.amount.toLocaleString()} ETB</span>
               {role === 'owner' && onDeleteExpense && (
-                <button type="button" onClick={() => onDeleteExpense(e.id)} aria-label="Delete Expense" className="p-1 text-slate-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                confirmDeleteId === e.id ? (
+                  <span className="flex shrink-0 items-center gap-1">
+                    <span className="max-w-[90px] truncate text-[10px] font-semibold text-rose-700">{deleteCopy[lang].confirm}</span>
+                    <button type="button" onClick={() => { onDeleteExpense(e.id); setConfirmDeleteId(null); }} className="min-h-[30px] rounded-lg bg-rose-600 px-2 py-1 text-[10px] font-extrabold text-white">{deleteCopy[lang].yes}</button>
+                    <button type="button" onClick={() => setConfirmDeleteId(null)} className="min-h-[30px] rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">{deleteCopy[lang].cancel}</button>
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => setConfirmDeleteId(e.id)} aria-label="Delete Expense" className="p-1 text-slate-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                )
               )}
             </div>
           ))}

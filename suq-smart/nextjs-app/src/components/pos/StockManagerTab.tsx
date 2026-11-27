@@ -52,6 +52,20 @@ export function StockManagerTab({ lang, role, products, onAddProduct, onUpdatePr
   const isDiscrete = unit === 'pcs' || unit === 'tasa';
   const lowCount = products.filter((p) => p.stockQty <= p.minStockAlert).length;
 
+  const handleBarcodeDetected = (code: string) => {
+    const match = products.find((product) => product.barcode?.trim() === code);
+    setQuery(code);
+    setBarcode(code);
+    setShowAdd(true);
+    if (match) {
+      setNameAm(match.nameAm);
+      setUnit(match.unit ?? 'pcs');
+      setCost(String(match.buyingCost));
+      setPrice(String(match.sellingPrice));
+      setQty(String(match.stockQty));
+    }
+  };
+
   const existingMatch = products.find(
     (p) =>
       (nameAm.trim() !== '' && p.nameAm.trim().toLowerCase() === nameAm.trim().toLowerCase()) ||
@@ -119,7 +133,7 @@ export function StockManagerTab({ lang, role, products, onAddProduct, onUpdatePr
             </div>
             <div className="flex gap-1.5">
               <input type="text" placeholder={t(lang, 'barcodePh')} value={barcode} onChange={(e) => setBarcode(e.target.value)} className="min-w-0 flex-1 min-h-[38px] rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-600" />
-              <BarcodeScanButton onDetected={setBarcode} />
+              <BarcodeScanButton lang={lang} onDetected={setBarcode} />
             </div>
             {formErr && <p className="text-xs font-bold text-rose-600">{formErr}</p>}
             <div className="flex gap-2">
@@ -135,7 +149,7 @@ export function StockManagerTab({ lang, role, products, onAddProduct, onUpdatePr
             <input type="text" enterKeyHint="search" placeholder={t(lang, 'searchStockPh')} value={query} onChange={(e) => setQuery(e.target.value)} className="w-full min-h-[40px] rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-8 text-sm" />
             {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2.5 top-2.5 rounded-full bg-slate-200 p-1 text-slate-600"><X className="h-3.5 w-3.5" /></button>}
           </div>
-          <BarcodeScanButton onDetected={setQuery} />
+          <BarcodeScanButton lang={lang} onDetected={handleBarcodeDetected} />
           <button type="button" onClick={() => setOnlyLowStock((v) => !v)} className={`shrink-0 min-h-[40px] flex items-center gap-1 rounded-xl px-2.5 text-xs font-extrabold border ${onlyLowStock ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-rose-600 border-slate-200'}`}>
             <AlertTriangle className="h-3.5 w-3.5" /> {lowCount}
           </button>

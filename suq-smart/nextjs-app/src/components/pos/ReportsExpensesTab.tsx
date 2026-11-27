@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Ban, FileDown, Send, Loader2, Copy } from 'lucide-react';
-import { Customer, ExpenseEntry, Language, Sale, ToastType, UserRole } from '@/types/pos';
+import { Ban, FileDown, ExternalLink } from 'lucide-react';
+import { ExpenseEntry, Language, Sale, ToastType, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
 import { formatEtDate } from '@/utils/ethiopianDate';
@@ -12,43 +12,57 @@ import { ExpenseBox } from './ExpenseBox';
 
 type PeriodFilter = 'today' | 'week' | 'month' | 'all' | 'custom';
 
+function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + days));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
+function addisDateKey(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Addis_Ababa', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 interface Props {
-  lang: Language; role: UserRole; shopName?: string; subCity?: string; referralCode?: string;
-  sales: Sale[]; expenses: ExpenseEntry[]; customers?: Customer[];
+  lang: Language; role: UserRole; shopName?: string;
+  sales: Sale[]; expenses: ExpenseEntry[];
   onAddExpense: (label: string, amount: number) => void; onDeleteExpense?: (id: string) => void;
   onVoidSale: (saleId: string) => void; onNotify: (msg: string, type?: ToastType) => void;
 }
 
-const COPY: Record<Language, { today: string; week: string; month: string; all: string; custom: string; from: string; to: string; needDate: string; pdfBtn: string; tgBtn: string; salesLabel: string; expLabel: string; profitLabel: string; lossLabel: string; quickSale: string; byOwner: string; byHelper: string; voidedTag: string }> = {
-  am: { today: 'የዛሬ', week: 'የዚህ ሳምንት', month: 'የዚህ ወር', all: 'የሁሉም ጊዜ', custom: 'ቀን ምረጥ', from: 'ከቀን (መጀመሪያ)', to: 'እስከ ቀን (መጨረሻ)', needDate: 'እባክዎ መጀመሪያ ቀን ይምረጡ።', pdfBtn: 'ሪፖርት PDF አውርድ', tgBtn: 'በTelegram ላክ', salesLabel: 'ጠቅላላ ሽያጭ', expLabel: 'ወጪዎች', profitLabel: 'የተጣራ ትርፍ', lossLabel: 'ኪሳራ (ወጪ በልጧል)', quickSale: 'ፈጣን ሽያጭ', byOwner: 'በባለቤት', byHelper: 'በረዳት', voidedTag: 'ተሰርዟል' },
-  om: { today: 'Harʼaa', week: 'Torban Kanaa', month: 'Jiʼa Kanaa', all: 'Yeroo Hundaa', custom: 'Guyyaa Filadhu', from: 'Guyyaa Jalqabaa', to: 'Guyyaa Xumuraa', needDate: 'Maaloo dura guyyaa filadhu.', pdfBtn: 'Gabaasa PDF Buusi', tgBtn: 'Telegram Ergi', salesLabel: 'Gurgurtaa', expLabel: 'Baasii', profitLabel: 'Buʼaa Qulqulluu', lossLabel: 'Kasaaraa', quickSale: 'Gurgurtaa Saffisaa', byOwner: 'Abbaa Suuqii', byHelper: 'Gargaaraa', voidedTag: 'Haqameera' },
-  ti: { today: 'ናይ ሎሚ', week: 'ናይዚ ሰሙን', month: 'ናይዚ ወርሒ', all: 'ናይ ኩሉ ግዜ', custom: 'ዕለት ምረጽ', from: 'ካብ ዕለት', to: 'ክሳብ ዕለት', needDate: 'በጃኹም መጀመርታ ዕለት ምረጹ።', pdfBtn: 'ጸብጻብ PDF ኣውርድ', tgBtn: 'ብTelegram ስደድ', salesLabel: 'ጠቕላላ መሸጣ', expLabel: 'ወጻኢታት', profitLabel: 'ጽሩይ መኽሰብ', lossLabel: 'ክሳራ', quickSale: 'ቅልጡፍ መሸጣ', byOwner: 'ብዋና', byHelper: 'ብሓጋዚ', voidedTag: 'ተሰሪዙ' },
-  en: { today: 'Today', week: 'This Week', month: 'This Month', all: 'All Time', custom: 'Custom', from: 'From Date', to: 'To Date', needDate: 'Please select a date first.', pdfBtn: 'Download Report PDF', tgBtn: 'Send via Telegram', salesLabel: 'Total Sales', expLabel: 'Expenses', profitLabel: 'Net Profit', lossLabel: 'Net Loss', quickSale: 'Quick Sale', byOwner: 'Owner', byHelper: 'Helper', voidedTag: 'Voided' },
+const COPY: Record<Language, { today: string; week: string; month: string; all: string; custom: string; from: string; to: string; needDate: string; invalidRange: string; pdfBtn: string; salesLabel: string; expLabel: string; profitLabel: string; lossLabel: string; quickSale: string; byOwner: string; byHelper: string; voidedTag: string }> = {
+  am: { today: 'የዛሬ', week: 'የዚህ ሳምንት', month: 'የዚህ ወር', all: 'የሁሉም ጊዜ', custom: 'ቀን ምረጥ', from: 'ከቀን (መጀመሪያ)', to: 'እስከ ቀን (መጨረሻ)', needDate: 'እባክዎ መጀመሪያ ቀን ይምረጡ።', invalidRange: 'የመጀመሪያ ቀን ከመጨረሻው ቀን በፊት መሆን አለበት።', pdfBtn: 'ሪፖርት PDF አውርድ', salesLabel: 'ጠቅላላ ሽያጭ', expLabel: 'ወጪዎች', profitLabel: 'የተጣራ ትርፍ', lossLabel: 'ኪሳራ (ወጪ በልጧል)', quickSale: 'ፈጣን ሽያጭ', byOwner: 'በባለቤት', byHelper: 'በረዳት', voidedTag: 'ተሰርዟል' },
+  om: { today: 'Harʼaa', week: 'Torban Kanaa', month: 'Jiʼa Kanaa', all: 'Yeroo Hundaa', custom: 'Guyyaa Filadhu', from: 'Guyyaa Jalqabaa', to: 'Guyyaa Xumuraa', needDate: 'Maaloo dura guyyaa filadhu.', invalidRange: 'Guyyaan jalqabaa guyyaa xumuraa dura taʼuu qaba.', pdfBtn: 'Gabaasa PDF Buusi', salesLabel: 'Gurgurtaa', expLabel: 'Baasii', profitLabel: 'Buʼaa Qulqulluu', lossLabel: 'Kasaaraa', quickSale: 'Gurgurtaa Saffisaa', byOwner: 'Abbaa Suuqii', byHelper: 'Gargaaraa', voidedTag: 'Haqameera' },
+  ti: { today: 'ናይ ሎሚ', week: 'ናይዚ ሰሙን', month: 'ናይዚ ወርሒ', all: 'ናይ ኩሉ ግዜ', custom: 'ዕለት ምረጽ', from: 'ካብ ዕለት', to: 'ክሳብ ዕለት', needDate: 'በጃኹም መጀመርታ ዕለት ምረጹ።', invalidRange: 'መጀመርታ ዕለት ካብ መወዳእታ ዕለት ቀዲሙ ክኸውን ኣለዎ።', pdfBtn: 'ጸብጻብ PDF ኣውርድ', salesLabel: 'ጠቕላላ መሸጣ', expLabel: 'ወጻኢታት', profitLabel: 'ጽሩይ መኽሰብ', lossLabel: 'ክሳራ', quickSale: 'ቅልጡፍ መሸጣ', byOwner: 'ብዋና', byHelper: 'ብሓጋዚ', voidedTag: 'ተሰሪዙ' },
+  en: { today: 'Today', week: 'This Week', month: 'This Month', all: 'All Time', custom: 'Custom', from: 'From Date', to: 'To Date', needDate: 'Please select a date first.', invalidRange: 'The start date must be on or before the end date.', pdfBtn: 'Download Report PDF', salesLabel: 'Total Sales', expLabel: 'Expenses', profitLabel: 'Net Profit', lossLabel: 'Net Loss', quickSale: 'Quick Sale', byOwner: 'Owner', byHelper: 'Helper', voidedTag: 'Voided' },
 };
 
 export function ReportsExpensesTab({
-  lang, role, shopName = 'SuqSmart', subCity = 'Addis Ababa', referralCode = '',
-  sales, expenses, customers = [], onAddExpense, onDeleteExpense, onVoidSale, onNotify,
+  lang, role, shopName = 'SuqSmart',
+  sales, expenses, onAddExpense, onDeleteExpense, onVoidSale, onNotify,
 }: Props) {
   const [period, setPeriod] = useState<PeriodFilter>('today');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [dateErr, setDateErr] = useState<string | null>(null);
-  const [sendingTg, setSendingTg] = useState(false);
-  const [tgPreview, setTgPreview] = useState<string | null>(null);
-
   const copy = COPY[lang];
   const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
-  const weekAgoStr = new Date(now.getTime() - 7 * 86400000).toISOString().slice(0, 10);
-  const monthPrefix = now.toISOString().slice(0, 7);
+  const todayStr = addisDateKey(now);
+  const weekday = new Date(`${todayStr}T00:00:00Z`).getUTCDay();
+  const weekStartStr = addDays(todayStr, -((weekday + 6) % 7));
+  const monthPrefix = todayStr.slice(0, 7);
 
   const matchesDate = (iso: string) => {
-    const day = iso.slice(0, 10);
+    const day = addisDateKey(iso);
     if (period === 'today') return day === todayStr;
-    if (period === 'week') return day >= weekAgoStr;
-    if (period === 'month') return iso.startsWith(monthPrefix);
-    if (period === 'custom') return Boolean(fromDate || toDate) && (!fromDate || day >= fromDate) && (!toDate || day <= toDate);
+    if (period === 'week') return day >= weekStartStr && day <= todayStr;
+    if (period === 'month') return day.startsWith(monthPrefix);
+    if (period === 'custom') return Boolean(fromDate || toDate) && (!fromDate || day >= fromDate) && (!toDate || day <= toDate) && (!fromDate || !toDate || fromDate <= toDate);
     return true;
   };
 
@@ -66,40 +80,13 @@ export function ReportsExpensesTab({
 
   const handlePdf = () => {
     if (period === 'custom' && !fromDate && !toDate) { setDateErr(copy.needDate); return; }
+    if (period === 'custom' && fromDate && toDate && fromDate > toDate) { setDateErr(copy.invalidRange); return; }
     setDateErr(null);
     const title = period === 'custom' ? `${fromDate || '—'} → ${toDate || '—'}` : copy[period];
     printFinancialReportPdf(lang, shopName, title, activeSales, filteredExpenses, { grossSales, grossProfit, totalExpenses, netBalance, cashSum, digitalSum, creditSum }, () => onNotify(t(lang, 'popupBlocked'), 'error'));
   };
 
-  const handleSendTelegram = async () => {
-    setSendingTg(true);
-    try {
-      const cadence = period === 'week' ? 'weekly' : period === 'today' ? 'daily' : 'instant';
-      const totalDebt = sumMoney(customers.map((c) => c.totalDebt));
-      const res = await fetch('/api/telegram/send-report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          shopId: 'current',
-          shopName,
-          subCity,
-          referralCode,
-          cadence,
-          lang,
-          metrics: { grossSales, netProfit: grossProfit, cashTotal: cashSum, digitalTotal: digitalSum, expensesTotal: totalExpenses, totalDebt },
-        }),
-      });
-      const data = (await res.json()) as { ok?: boolean; preview?: boolean; formattedMessage?: string };
-      if (data.formattedMessage) {
-        setTgPreview(data.formattedMessage);
-        onNotify(data.preview ? t(lang, 'reportPreview') : t(lang, 'telegramReportSent'), 'success');
-      }
-    } catch {
-      onNotify(t(lang, 'syncError'), 'error');
-    } finally {
-      setSendingTg(false);
-    }
-  };
+  const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || 'suqsmart_addis_bot';
 
   return (
     <div className="space-y-2.5 pb-4">
@@ -132,22 +119,10 @@ export function ReportsExpensesTab({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={handlePdf} className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2 text-xs font-extrabold text-white active:scale-95"><FileDown className="h-3.5 w-3.5" /> {copy.pdfBtn}</button>
-              <button type="button" disabled={sendingTg} onClick={() => void handleSendTelegram()} className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2 text-xs font-extrabold text-white active:scale-95 disabled:opacity-50">
-                {sendingTg ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} {copy.tgBtn}
-              </button>
+              <a href={`https://t.me/${botUsername}`} target="_blank" rel="noopener noreferrer" className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2 text-xs font-extrabold text-white active:scale-95">
+                <ExternalLink className="h-3.5 w-3.5" /> Open Telegram Bot (@{botUsername})
+              </a>
             </div>
-            {tgPreview && (
-              <div className="mt-2 rounded-xl bg-slate-950 p-2.5 border border-slate-800 space-y-1.5 text-left">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold text-sky-400">{t(lang, 'reportPreview')}</span>
-                  <button type="button" onClick={() => setTgPreview(null)} className="text-xs text-slate-400 hover:text-white">✕</button>
-                </div>
-                <pre className="whitespace-pre-wrap font-sans text-[11px] text-slate-300 max-h-36 overflow-y-auto">{tgPreview}</pre>
-                <button type="button" onClick={() => { navigator.clipboard?.writeText(tgPreview).catch(() => undefined); onNotify(t(lang, 'reportCopied'), 'info'); }} className="flex w-full min-h-[32px] items-center justify-center gap-1 rounded-lg bg-sky-700 py-1 text-xs font-extrabold text-white hover:bg-sky-600 active:scale-95">
-                  <Copy className="h-3 w-3" /> {t(lang, 'copyReport')}
-                </button>
-              </div>
-            )}
           </div>
         )}
         <ExpenseBox lang={lang} role={role} expenses={filteredExpenses} onAddExpense={onAddExpense} onDeleteExpense={onDeleteExpense} />

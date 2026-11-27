@@ -41,7 +41,11 @@ export function ShopRegisterForm({ lang, onCompleteRegistration }: ShopRegisterF
     try {
       const cleanPhone = sanitizeEtPhone(ownerPhone.trim());
       const prefix = shopName.trim().slice(0, 4).toUpperCase().replace(/[^A-Z]/g, '') || 'SUQ';
-      const code = `${prefix}-${Math.floor(100 + Math.random() * 900)}`;
+      const randomSuffix = Array.from(crypto.getRandomValues(new Uint8Array(6)))
+        .map((value) => value.toString(16).padStart(2, '0'))
+        .join('')
+        .toUpperCase();
+      const code = `${prefix}-${randomSuffix}`;
       await onCompleteRegistration(
         {
           id: makeUuid(),

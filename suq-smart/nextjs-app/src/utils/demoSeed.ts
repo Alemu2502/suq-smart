@@ -1,6 +1,6 @@
 import { idbBatchWrite } from '@/db/idbStorage';
 import { Customer, ExpenseEntry, Product, Sale, ShopProfile } from '@/types/pos';
-import { clearPinLockState, createPinRecord } from './pinCrypto';
+import { clearPinLockState } from './pinCrypto';
 
 const DEMO_SHOP_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -28,7 +28,6 @@ export async function seedDemoShop(): Promise<ShopProfile> {
       id: '33333333-3333-4333-8333-333333333301',
       shopId: DEMO_SHOP_ID,
       name: 'አቶ ዳዊት ተስፋዬ (Dawit)',
-      phone: '0912345678',
       totalDebt: 1450,
       entries: [
         { id: '44444444-4444-4444-8444-444444444401', itemName: 'የምግብ ዘይት 5 ሊትር', qty: 1, unitPrice: 890, total: 890, entryType: 'dubie', createdAt: now },
@@ -40,7 +39,6 @@ export async function seedDemoShop(): Promise<ShopProfile> {
       id: '33333333-3333-4333-8333-333333333302',
       shopId: DEMO_SHOP_ID,
       name: 'ወ/ሮ ሳራ መኮንን (Sara)',
-      phone: '0922334455',
       totalDebt: 620,
       entries: [
         { id: '44444444-4444-4444-8444-444444444403', itemName: 'የበቆሎ ዱቄት 5 ኪሎ', qty: 2, unitPrice: 310, total: 620, entryType: 'dubie', createdAt: now },
@@ -78,17 +76,10 @@ export async function seedDemoShop(): Promise<ShopProfile> {
     { id: '77777777-7777-4777-8777-777777777701', shopId: DEMO_SHOP_ID, label: 'የመብራት እና ቆሻሻ (Utilities)', amount: 350, createdAt: now },
   ];
 
-  const [ownerPinRecord, helperPinRecord] = await Promise.all([
-    createPinRecord('1234'),
-    createPinRecord('0000'),
-  ]);
-
   await idbBatchWrite({
     replaceStores: { products, customers, sales, expenses, outbox: [] },
     metaEntries: [
       { key: 'shop_profile', value: demoShop },
-      { key: 'owner_pin_record', value: ownerPinRecord },
-      { key: 'helper_pin_record', value: helperPinRecord },
     ],
   });
 

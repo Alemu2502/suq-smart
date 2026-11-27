@@ -58,12 +58,11 @@ export function PinChangeDrawer({ lang, onSuccess }: Props) {
     if (lock.lockUntil > Date.now()) { setErr(c.locked); return; }
     if (!/^\d{4}$/.test(curPin) || !/^\d{4}$/.test(newPin)) { setErr(c.emptyErr); return; }
 
-    const [storedOwner, storedHelper] = await Promise.all([
+    const [ownerRecord, helperRecord] = await Promise.all([
       idbGetMeta<PinRecord>('owner_pin_record'),
       idbGetMeta<PinRecord>('helper_pin_record'),
     ]);
-    const ownerRecord = storedOwner ?? (await createPinRecord('1234'));
-    const helperRecord = storedHelper ?? (await createPinRecord('0000'));
+    if (!ownerRecord) { setErr(c.badCur); return; }
 
     if (!(await verifyPin(curPin, ownerRecord.salt, ownerRecord.hash))) {
       const nextLock = await recordFailedPinAttempt(LOCK_KEY);
@@ -77,7 +76,7 @@ export function PinChangeDrawer({ lang, onSuccess }: Props) {
     }
 
     const otherRecord = target === 'owner' ? helperRecord : ownerRecord;
-    if (await verifyPin(newPin, otherRecord.salt, otherRecord.hash)) {
+    if (otherRecord && await verifyPin(newPin, otherRecord.salt, otherRecord.hash)) {
       setErr(c.badNew);
       return;
     }

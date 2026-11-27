@@ -3,6 +3,11 @@ main = "src/index.ts"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Set secrets in production via:
+# Set Worker secrets in production via:
 # wrangler secret put DATABASE_URL
 # wrangler secret put CORS_ORIGIN
+# wrangler secret put TELEGRAM_BOT_TOKEN
+# wrangler secret put TELEGRAM_WEBHOOK_SECRET
+# AI extraction is opt-in; its endpoint must return a JSON { rows: [...] } object.
+# wrangler secret put AI_SCAN_API_URL
+# wrangler secret put AI_SCAN_API_KEY

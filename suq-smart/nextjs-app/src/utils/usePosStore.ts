@@ -197,7 +197,7 @@ export function usePosStore(
   };
 
   const editDebt = (id: string, newTotal: number) => {
-    const res = adjustCustomerBalance(customers, id, newTotal, lang);
+    const res = adjustCustomerBalance(customers, id, newTotal);
     if (!res.changed) return;
     setAndSave('customers', setCustomers, () => res.next);
     void queueOutbox('customers', id, 'UPDATE', { ...res.changed });

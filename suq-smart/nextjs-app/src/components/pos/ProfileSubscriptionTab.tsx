@@ -27,7 +27,6 @@ export function ProfileSubscriptionTab({
 
   const c = PROFILE_COPY[lang] ?? PROFILE_COPY.am;
   const backupCode = `SUQ-${shop.id.slice(0, 4).toUpperCase()}-ET`;
-  const maskedPhone = shop.ownerPhone.length >= 4 ? `${shop.ownerPhone.slice(0, 2)}•• •••• ${shop.ownerPhone.slice(-2)}` : '••••';
   const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || 'suqsmart_addis_bot';
   const telegramBotUrl = `https://t.me/${botUsername}?start=${encodeURIComponent(shop.referralCode)}`;
 
@@ -44,7 +43,7 @@ export function ProfileSubscriptionTab({
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-bold uppercase text-emerald-700 truncate">{shop.subCity}</p>
           <h2 className="text-base font-extrabold text-slate-900 truncate">{formatDisplayName(shop.shopName, lang)}</h2>
-          <p className="text-xs text-slate-500 truncate">{maskedPhone} · {role === 'owner' ? t(lang, 'ownerMode') : t(lang, 'helperMode')}</p>
+          <p className="text-xs text-slate-500 truncate">{role === 'owner' ? t(lang, 'ownerMode') : t(lang, 'helperMode')}</p>
         </div>
         <button type="button" onClick={onLockScreen} className="shrink-0 min-h-[38px] flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white active:scale-95">
           <LogOut className="h-3.5 w-3.5" /> {t(lang, 'lockScreen')}
@@ -89,7 +88,7 @@ export function ProfileSubscriptionTab({
             {TIER_PRICES.map(({ id, mo, yr }) => (
               <div key={id} className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2.5 ${activeTier === id ? 'border-emerald-600 bg-emerald-50/70' : 'border-slate-200'}`}>
                 <div className="min-w-0 flex-1"><p className="text-xs font-extrabold text-slate-900">{c.tiers[id][0]}</p><p className="text-[10px] text-slate-500">{c.tiers[id][1]}</p></div>
-                <button type="button" onClick={() => setPendingTier(id)} className="shrink-0 min-h-[34px] rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-extrabold text-white">{mo} ETB / {yr} yr</button>
+                <button type="button" onClick={() => setPendingTier(id)} className="shrink-0 min-h-[34px] rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-extrabold text-white">{mo} ETB/month · {yr} ETB/year</button>
               </div>
             ))}
           </div>
