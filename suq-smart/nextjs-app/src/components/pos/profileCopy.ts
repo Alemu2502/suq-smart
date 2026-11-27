@@ -40,9 +40,8 @@ export const PROFILE_COPY: Record<
     badRef: 'ትክክለኛ Transaction ID ያስገቡ',
     recTitle: 'የመመለሻ ኮድ (Backup)',
     tiers: {
-      tiny: ['አነስተኛ ሱቅ', '1 ስልክ · እስከ 200 ምርት · የረዳት PIN ቁጥጥር · ሙሉ ዱቤና PDF · የማታ 2:00 ቴሌግራም ሪፖርት'],
-      growing: ['መካከለኛ ሱቅ / ሚኒማርኬት', '2 መሳሪያዎች (ስልክ + PC) · ያልተገደበ ምርት · የረዳት ማንቂያ · AI ደብተር ስካነር'],
-      large: ['ትልቅ ሱፐርማርኬት / ጅምላ', 'እስከ 4 መሳሪያዎች · ያልተገደበ ምርትና AI ስካነር · ሙሉ PDF ሪፖርት · ቅድሚያ ድጋፍ'],
+      starter: ['ጀማሪ (Starter)', 'ያልተገደበ የሽያጭ መዝገብ · የዱቤና የብድር ደብተር · ከመስመር ውጭ (Offline) መስራት'],
+      pro: ['ፕሮ (Pro)', 'የStarter ሁሉንም + የባለቤትና የረዳት መለያ · የቴሌግራም የቀጥታ ሪፖርት · AI ደብተር ስካነር'],
     },
   },
   om: {
@@ -51,7 +50,7 @@ export const PROFILE_COPY: Record<
     connectBot: 'Bootii Telegram Walqunnamsiisi',
     ref: 'Koodii Afeerraa',
     refDesc: 'Suuqiin afeertan yoo kaffale guyyaa +10 bilisaa argadhu.',
-    plans: 'Karoora Kaffaltii (Guyyaa 14 Bilisa)',
+    plans: 'Karoora Kaffaltii (Guyyaa 30 Bilisa)',
     pin: 'PIN Jijjiiri',
     oPin: 'PIN Abbaa',
     hPin: 'PIN Gargaaraa',
@@ -63,9 +62,8 @@ export const PROFILE_COPY: Record<
     badRef: 'Transaction ID sirrii galchi',
     recTitle: 'Koodii Deebisaa (Backup)',
     tiers: {
-      tiny: ['Suuqii Xiqqaa', 'Bilbila 1 · Meeshaa 200 · PIN Gargaaraa · Liqii fi PDF · Gabaasa Telegram 2:00'],
-      growing: ['Suuqii Giddu-galeessaa', 'Meeshaa 2 (Bilbila + PC) · Daangaa malee · AI Iskaanara'],
-      large: ['Suupparmaarkeetii / Jumlaa', 'Meeshaa 4 · Daangaa malee · Gabaasa PDF Guutuu'],
+      starter: ['Starter (ጀማሪ)', 'Gurgurtaa daangaa malee · Galmee Liqii · Offline sinkii'],
+      pro: ['Pro (ፕሮ)', 'Kan Starter hunda + Toʼannoo Gargaaraa · Gabaasa Telegram · AI Iskaanara'],
     },
   },
   ti: {
@@ -74,7 +72,7 @@ export const PROFILE_COPY: Record<
     connectBot: 'ቴሌግራም ቦት ኣራኽብ',
     ref: 'ኮድ ዕድመ',
     refDesc: 'ዝዓደምኩሞ ምስ ከፈለ +10 ነጻ መዓልቲ ረኸቡ።',
-    plans: 'ወርሓዊ ክፍሊት (14 መዓልቲ ነጻ)',
+    plans: 'ወርሓዊ ክፍሊት (30 መዓልቲ ነጻ)',
     pin: 'PIN ምቕያር',
     oPin: 'PIN ዋና',
     hPin: 'PIN ሓጋዚ',
@@ -86,9 +84,8 @@ export const PROFILE_COPY: Record<
     badRef: 'ቅኑዕ Transaction ID ኣእቱ',
     recTitle: 'መመለሲ ኮድ (Backup)',
     tiers: {
-      tiny: ['ንእሽቶ ዱኳን', '1 ስልኪ · 200 ኣቕሓ · PIN ሓጋዚ · ልቃሕን PDFን · ጸብጻብ ቴሌግራም 2:00'],
-      growing: ['ማእከላይ ዱኳን', '2 መሳርሒ (ስልኪ + PC) · ዘይተገደበ · AI ስካነር'],
-      large: ['ዓቢ ሱፐርማርኬት / ጅምላ', 'ክሳብ 4 መሳርሒ · ዘይተገደበ AI ስካነር · ሙሉእ PDF ጸብጻብ'],
+      starter: ['ጀማሪ (Starter)', 'ዘይተገደበ መሸጣ · መዝገብ ልቃሕ · ኦፍላይን ሲንክ'],
+      pro: ['ፕሮ (Pro)', 'ናይ Starter ኩሉ + ቁጽጽር ሓጋዚ · ጸብጻብ ቴሌግራም · AI ስካነር'],
     },
   },
   en: {
@@ -97,7 +94,7 @@ export const PROFILE_COPY: Record<
     connectBot: 'Connect Telegram Bot',
     ref: 'Referral Reward Code',
     refDesc: 'Get +10 free days (or 30% commission) for every referred shop that subscribes.',
-    plans: 'Subscription Plans (14-Day Free Trial)',
+    plans: 'Subscription Plans (30-Day Free Trial)',
     pin: 'Security PIN Settings',
     oPin: 'Owner PIN',
     hPin: 'Helper PIN',
@@ -109,15 +106,13 @@ export const PROFILE_COPY: Record<
     badRef: 'Enter a valid Transaction ID',
     recTitle: 'Account Backup Code',
     tiers: {
-      tiny: ['Tiny Suq / Single Stall', '1 device · Up to 200 items · Owner & Helper PIN · Full Credit & PDF · 8:00 PM Telegram Report'],
-      growing: ['Growing Shop / Mini-Market', '2 devices (Phone + PC) · Unlimited items · Helper Override Alerts · AI Notebook Scanner'],
-      large: ['Supermarket / Wholesale', 'Up to 4 devices · Unlimited items & AI scans · Full PDF Reports · Priority Support'],
+      starter: ['Starter (ጀማሪ)', 'Unlimited POS sales · Dubie/Bidr credit ledger · Offline sync'],
+      pro: ['Pro (ፕሮ)', 'Everything in Starter + Owner/Helper RBAC · Telegram Bot reports · AI scanner'],
     },
   },
 };
 
 export const TIER_PRICES: { id: SubscriptionTier; mo: number; yr: number }[] = [
-  { id: 'tiny', mo: 149, yr: 1490 },
-  { id: 'growing', mo: 349, yr: 3490 },
-  { id: 'large', mo: 599, yr: 5990 },
+  { id: 'starter', mo: 49, yr: 490 },
+  { id: 'pro', mo: 99, yr: 990 },
 ];

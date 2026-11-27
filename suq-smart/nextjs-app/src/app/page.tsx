@@ -31,7 +31,7 @@ export default function SuqSmartApp() {
   const [shop, setShop] = useState<ShopProfile | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
   const [tab, setTab] = useState<ActiveTab>('sell');
-  const [tier, setTier] = useState<SubscriptionTier>('growing');
+  const [tier, setTier] = useState<SubscriptionTier>('starter');
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [showAi, setShowAi] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);

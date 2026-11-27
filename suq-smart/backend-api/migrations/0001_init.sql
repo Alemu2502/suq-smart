@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS shops (
   referral_code VARCHAR(20) NOT NULL UNIQUE,
   referred_by_shop_id UUID REFERENCES shops(id) ON DELETE SET NULL,
   referral_reward_claimed BOOLEAN NOT NULL DEFAULT FALSE,
-  tier VARCHAR(20) NOT NULL DEFAULT 'tiny' CHECK (tier IN ('tiny', 'growing', 'large')),
+  tier VARCHAR(20) NOT NULL DEFAULT 'starter' CHECK (tier IN ('starter', 'pro')),
   subscription_expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 days'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS payment_verifications (
 CREATE TABLE IF NOT EXISTS subscription_payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-  tier VARCHAR(20) NOT NULL CHECK (tier IN ('tiny', 'growing', 'large')),
+  tier VARCHAR(20) NOT NULL CHECK (tier IN ('starter', 'pro')),
   months_paid INTEGER NOT NULL CHECK (months_paid IN (1, 8, 12)),
   amount_etb NUMERIC(12, 2) NOT NULL,
   provider VARCHAR(20) NOT NULL,
