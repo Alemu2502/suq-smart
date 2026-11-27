@@ -60,16 +60,16 @@ export async function telegramWebhookHandler(c: AppContext) {
     if (!databaseUrl) return c.json({ error: 'Database is not configured' }, 503);
     const nextLanguage = callbackData.slice(5) as BotLanguage;
     await setTelegramLanguage(databaseUrl, chatId, nextLanguage);
-    const sent = await send(`${BOT_COPY[nextLanguage].languageChanged}\n${BOT_COPY[nextLanguage].menu}`, menuKeyboard(nextLanguage));
+    const sent = await send(BOT_COPY[nextLanguage].languageChanged);
     return sent ? c.json({ ok: true }) : c.json({ error: 'Telegram message could not be sent' }, 502);
   }
 
   const parsed = callback ? parseCommand(callbackData) : parseCommand(body.message?.text ?? '');
-  const command = parsed?.command ?? 'help';
+  const command = parsed?.command ?? '';
   const args = parsed?.args ?? '';
   const copy = BOT_COPY[language];
   let reply: string;
-  let keyboard = menuKeyboard(language);
+  let keyboard: ReturnType<typeof menuKeyboard> | ReturnType<typeof languageKeyboard> | undefined;
 
   if (command === 'start' || command === 'link') {
     if (!args) {
@@ -79,10 +79,12 @@ export async function telegramWebhookHandler(c: AppContext) {
     } else {
       const referralCode = args.split(/\s+/)[0];
       const result = await bindTelegramChatId(databaseUrl, chatId, referralCode);
-      if (!result.success) {
+      if (result.status === 'failed') {
         reply = copy.invalidReferral;
+      } else if (result.status === 'pending') {
+        reply = copy.linkPending;
       } else {
-        reply = `${copy.linked}\n${result.shopName ?? ''}`;
+        reply = `${copy.linked}\n${result.shopName}`;
       }
     }
   } else if (command === 'lang') {
@@ -90,8 +92,10 @@ export async function telegramWebhookHandler(c: AppContext) {
     keyboard = languageKeyboard(language);
   } else if (command === 'menu') {
     reply = copy.menu;
+    keyboard = menuKeyboard(language);
   } else if (command === 'help') {
     reply = copy.help;
+    keyboard = menuKeyboard(language);
   } else if (BOT_COMMANDS.has(command as BotCommand)) {
     if (!databaseUrl) return c.json({ error: 'Database is not configured' }, 503);
     const shop = await getTelegramShop(databaseUrl, chatId);

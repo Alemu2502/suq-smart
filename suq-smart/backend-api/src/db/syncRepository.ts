@@ -34,6 +34,8 @@ export async function upsertShop(
   rawPayload: unknown
 ): Promise<void> {
   const p = shopPayloadSchema.parse(rawPayload);
+  const referralCode = p.referralCode.trim().toUpperCase();
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`telegram-referral:${referralCode}`]);
   await client.query(
     `INSERT INTO shops (id, device_id, shop_name, sub_city, owner_phone, referral_code, tier)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -42,6 +44,53 @@ export async function upsertShop(
        sub_city = EXCLUDED.sub_city,
        tier = EXCLUDED.tier`,
     [p.id, p.deviceId ?? deviceId, p.shopName, p.subCity, p.ownerPhone, p.referralCode, p.tier]
+  );
+
+  const pendingTable = await client.query<{ exists: boolean }>(
+    "SELECT to_regclass('public.telegram_pending_links') IS NOT NULL AS exists"
+  );
+  if (!pendingTable.rows[0]?.exists) return;
+
+  const pending = await client.query<{ chat_id: string }>(
+    `SELECT chat_id::text FROM telegram_pending_links
+     WHERE referral_code = $1
+     FOR UPDATE`,
+    [referralCode]
+  );
+  const chatId = pending.rows[0]?.chat_id;
+  if (!chatId) return;
+
+  const linked = await client.query(
+    `UPDATE shops AS target
+     SET telegram_chat_id = $1::bigint
+     WHERE target.id = $2::uuid
+       AND UPPER(target.referral_code) = $3
+       AND (target.telegram_chat_id IS NULL OR target.telegram_chat_id = $1::bigint)
+       AND NOT EXISTS (
+         SELECT 1 FROM shops AS other
+         WHERE other.telegram_chat_id = $1::bigint AND other.id <> target.id
+       )`,
+    [chatId, p.id, referralCode]
+  );
+  if ((linked.rowCount ?? 0) > 0) {
+    await client.query(
+      'DELETE FROM telegram_pending_links WHERE referral_code = $1 AND chat_id = $2::bigint',
+      [referralCode, chatId]
+    );
+    return;
+  }
+
+  await client.query(
+    `DELETE FROM telegram_pending_links AS pending
+     WHERE pending.referral_code = $1
+       AND (
+         EXISTS (SELECT 1 FROM shops WHERE id = $2::uuid AND telegram_chat_id IS NOT NULL)
+         OR EXISTS (
+           SELECT 1 FROM shops
+           WHERE telegram_chat_id = pending.chat_id AND id <> $2::uuid
+         )
+       )`,
+    [referralCode, p.id]
   );
 }
 

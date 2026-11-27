@@ -60,7 +60,7 @@ flowchart TD
     subgraph Neon["Data Layer (Neon Serverless PostgreSQL)"]
         Tx["ACID Database Transaction"]
         EventDedupe[("processed_outbox_events (ON CONFLICT DO NOTHING)")]
-        RelationalTables[("shops, products, sales, customers, expenses, payment_verifications, telegram_chat_settings")]
+        RelationalTables[("shops, products, sales, customers, expenses, payment_verifications, telegram_chat_settings, telegram_pending_links")]
         
         SyncCtrl --> Tx
         TgCtrl --> Tx
@@ -100,8 +100,8 @@ The codebase is engineered to senior architectural standards with crisp, high-si
 
 ### Telegram bot commands
 - Profile and Reports link to the bot; reports are requested from the bot chat rather than sent redundantly from the Reports screen.
-- `/start <referralCode>` links a shop to its Telegram chat. `/help`, `/menu`, `/daily`, `/weekly`, `/monthly`, `/alltime`, `/custom YYYY-MM-DD YYYY-MM-DD`, `/credit`, `/stock`, `/expenses`, and `/lang` are supported in Amharic, Afaan Oromoo, Tigrinya, and English.
-- Inline keyboards expose report, ledger, inventory, and language actions. Language preferences are stored in `telegram_chat_settings`.
+- `/start <referralCode>` links an existing shop to its Telegram chat; if the shop has not synced yet, its link is held until sync completes. `/help`, `/menu`, `/daily`, `/weekly`, `/monthly`, `/alltime`, `/custom YYYY-MM-DD YYYY-MM-DD`, `/credit`, `/stock`, `/expenses`, and `/lang` are supported in Amharic, Afaan Oromoo, Tigrinya, and English.
+- `/menu` and `/help` show a six-button, 2x3 report/credit/stock/language grid. Language preferences are stored in `telegram_chat_settings`.
 
 ### Ledger photo scanning
 - The app captures a notebook/receipt photo and posts it to `/api/ai/scan-ledger`. Configure `AI_SCAN_API_URL` on the Worker to enable extraction; the service expects `{ "rows": [{ "name": "...", "qty": 1, "buyingCost": 1, "sellingPrice": 1 }] }`.
@@ -134,7 +134,7 @@ The interface supports **Amharic (አማርኛ)**, **Afaan Oromoo**, **Tigrinya 
 
 ## 5. Runtime configuration
 
-Set the Worker secrets and apply both database migrations before enabling Telegram linking and reports:
+Set the Worker secrets and apply all database migrations before enabling Telegram linking and reports:
 
 ```powershell
 Set-Location backend-api
@@ -156,7 +156,8 @@ suq-smart/
 ├── backend-api/                               # Cloudflare Workers + Hono Backend
 │   ├── migrations/
 │   │   ├── 0001_init.sql
-│   │   └── 0002_telegram_bot.sql
+│   │   ├── 0002_telegram_bot.sql
+│   │   └── 0003_telegram_pending_links.sql
 │   ├── src/
 │   │   ├── controllers/                       # Health, sync, Telegram, and AI scan handlers
 │   │   ├── db/                                # Neon client & sync repository

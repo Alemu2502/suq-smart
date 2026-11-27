@@ -1,5 +1,6 @@
 import { PoolClient } from '@neondatabase/serverless';
-import { withDbClient } from '../db/client';
+import { withTransaction } from '../db/client';
+import { AppError } from '../middleware/errorHandler';
 
 export interface TelegramInlineButton {
   text: string;
@@ -15,24 +16,66 @@ export async function bindTelegramChatId(
   databaseUrl: string,
   chatId: number,
   referralCode: string
-): Promise<{ success: boolean; shopName?: string }> {
-  return withDbClient(databaseUrl, async (client: PoolClient) => {
+): Promise<
+  | { status: 'linked'; shopName: string }
+  | { status: 'pending' }
+  | { status: 'failed' }
+> {
+  const code = referralCode.trim().toUpperCase();
+  if (!/^[A-Z0-9-]{1,20}$/.test(code)) return { status: 'failed' };
+
+  return withTransaction(databaseUrl, async (client: PoolClient) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`telegram-referral:${code}`]);
+
     const res = await client.query<{ shop_name: string }>(
       `UPDATE shops
-       SET telegram_chat_id = $1
-       WHERE UPPER(referral_code) = UPPER($2)
-         AND (telegram_chat_id IS NULL OR telegram_chat_id = $1)
+       SET telegram_chat_id = $1::bigint
+       WHERE UPPER(referral_code) = $2
+         AND (telegram_chat_id IS NULL OR telegram_chat_id = $1::bigint)
          AND NOT EXISTS (
            SELECT 1 FROM shops AS linked
-           WHERE linked.telegram_chat_id = $1 AND linked.id <> shops.id
+           WHERE linked.telegram_chat_id = $1::bigint AND linked.id <> shops.id
          )
        RETURNING shop_name`,
-      [chatId, referralCode.trim()]
+      [String(chatId), code]
     );
     if ((res.rowCount ?? 0) > 0) {
-      return { success: true, shopName: res.rows[0].shop_name };
+      return { status: 'linked', shopName: res.rows[0].shop_name };
     }
-    return { success: false };
+
+    const shopExists = await client.query(
+      'SELECT 1 FROM shops WHERE UPPER(referral_code) = $1 LIMIT 1',
+      [code]
+    );
+    if ((shopExists.rowCount ?? 0) > 0) return { status: 'failed' };
+
+    const chatAlreadyLinked = await client.query(
+      'SELECT 1 FROM shops WHERE telegram_chat_id = $1::bigint LIMIT 1',
+      [String(chatId)]
+    );
+    if ((chatAlreadyLinked.rowCount ?? 0) > 0) return { status: 'failed' };
+
+    const pendingTable = await client.query<{ exists: boolean }>(
+      "SELECT to_regclass('public.telegram_pending_links') IS NOT NULL AS exists"
+    );
+    if (!pendingTable.rows[0]?.exists) {
+      throw new AppError(503, 'TELEGRAM_LINK_MIGRATION_REQUIRED', 'Apply migration 0003 before linking an unsynced shop');
+    }
+
+    const pending = await client.query(
+      `INSERT INTO telegram_pending_links (referral_code, chat_id)
+       VALUES ($1, $2::bigint)
+       ON CONFLICT DO NOTHING
+       RETURNING referral_code`,
+      [code, String(chatId)]
+    );
+    if ((pending.rowCount ?? 0) > 0) return { status: 'pending' };
+
+    const existingPending = await client.query(
+      'SELECT 1 FROM telegram_pending_links WHERE referral_code = $1 AND chat_id = $2::bigint',
+      [code, String(chatId)]
+    );
+    return (existingPending.rowCount ?? 0) > 0 ? { status: 'pending' } : { status: 'failed' };
   });
 }
 

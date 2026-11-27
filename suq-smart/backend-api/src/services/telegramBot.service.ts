@@ -21,14 +21,8 @@ export function menuKeyboard(lang: BotLanguage): TelegramInlineButton[][] {
   const labels = BOT_COPY[lang].buttons;
   return [
     [{ text: labels.today, callback_data: '/daily' }, { text: labels.week, callback_data: '/weekly' }],
-    [{ text: labels.month, callback_data: '/monthly' }, { text: labels.all, callback_data: '/alltime' }],
-    [{ text: labels.custom, callback_data: '/custom' }, { text: labels.credit, callback_data: '/credit' }],
-    [{ text: labels.stock, callback_data: '/stock' }, { text: labels.expenses, callback_data: '/expenses' }],
-    [
-      { text: labels.help, callback_data: '/help' },
-      { text: labels.menu, callback_data: '/menu' },
-      { text: labels.language, callback_data: '/lang' },
-    ],
+    [{ text: labels.month, callback_data: '/monthly' }, { text: labels.credit, callback_data: '/credit' }],
+    [{ text: labels.stock, callback_data: '/stock' }, { text: labels.language, callback_data: '/lang' }],
   ];
 }
 
