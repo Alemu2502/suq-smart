@@ -1,15 +1,11 @@
-import { Language, SubscriptionTier, TelegramCadence } from '@/types/pos';
+import { Language, SubscriptionTier } from '@/types/pos';
 
 export const PROFILE_COPY: Record<
   Language,
   {
     tg: string;
-    cadenceTitle: string;
-    cadences: Record<TelegramCadence, string>;
-    sendReport: string;
-    sendingReport: string;
-    linkBtn: string;
-    copy: string;
+    tgDesc: string;
+    connectBot: string;
     ref: string;
     refDesc: string;
     plans: string;
@@ -27,13 +23,9 @@ export const PROFILE_COPY: Record<
   }
 > = {
   am: {
-    tg: 'የቴሌግራም ቦት (@SuqSmartBot)',
-    cadenceTitle: 'የሪፖርት መላኪያ ሰዓት',
-    cadences: { daily: 'ዕለታዊ (ማታ 2:00)', weekly: 'ሳምንታዊ', instant: 'ፈጣን (አሁን)' },
-    sendReport: 'የዛሬውን ሪፖርት አሁን ላክ',
-    sendingReport: 'ሪፖርት በመላክ ላይ...',
-    linkBtn: 'ቦቱን በTelegram ክፈት',
-    copy: 'ኮድ ቅዳ',
+    tg: 'የቴሌግራም ቦት',
+    tgDesc: 'የሽያጭ፣ የወጪ፣ የዱቤና የትርፍ ሪፖርቶችን በTelegram ይመልከቱ።',
+    connectBot: 'የቴሌግራም ቦት ያገናኙ',
     ref: 'የግብዣ ሽልማት ኮድ',
     refDesc: 'የጋበዙት ሱቅ ሲከፍል +10 ነጻ ቀናት (ወይም 30% ኮሚሽን) ያግኙ።',
     plans: 'የወርሃዊ ክፍያ እቅዶች (14 ቀን ነጻ ሙከራ)',
@@ -54,13 +46,9 @@ export const PROFILE_COPY: Record<
     },
   },
   om: {
-    tg: 'Bootii Telegram (@SuqSmartBot)',
-    cadenceTitle: 'Yeroo Gabaasa Telegram',
-    cadences: { daily: 'Guyyaa Guyyaan (2:00)', weekly: 'Torbee Torbeen', instant: 'Amma (Yeroo)' },
-    sendReport: 'Gabaasa Harʼaa Amma Ergi',
-    sendingReport: 'Ergamaa jira...',
-    linkBtn: 'Telegram Bani',
-    copy: 'Koodii Garagalchi',
+    tg: 'Bootii Telegram',
+    tgDesc: 'Gabaasa gurgurtaa, baasii, liqii fi buʼaa Telegram irratti argadhu.',
+    connectBot: 'Bootii Telegram Walqunnamsiisi',
     ref: 'Koodii Afeerraa',
     refDesc: 'Suuqiin afeertan yoo kaffale guyyaa +10 bilisaa argadhu.',
     plans: 'Karoora Kaffaltii (Guyyaa 14 Bilisa)',
@@ -81,13 +69,9 @@ export const PROFILE_COPY: Record<
     },
   },
   ti: {
-    tg: 'ቴሌግራም ቦት (@SuqSmartBot)',
-    cadenceTitle: 'ሰዓት መላኺ ጸብጻብ',
-    cadences: { daily: 'ዕለታዊ (ምሸት 2:00)', weekly: 'ሰሙናዊ', instant: 'ህጹጽ (ሕጂ)' },
-    sendReport: 'ናይ ሎሚ ጸብጻብ ሕጂ ስደድ',
-    sendingReport: 'ይስደድ ኣሎ...',
-    linkBtn: 'Telegram ክፈት',
-    copy: 'ኮድ ቅዳሕ',
+    tg: 'ቴሌግራም ቦት',
+    tgDesc: 'ጸብጻብ መሸጣ፣ ወጻኢ፣ ልቃሕን መኽሰብን ብTelegram ርኣዩ።',
+    connectBot: 'ቴሌግራም ቦት ኣራኽብ',
     ref: 'ኮድ ዕድመ',
     refDesc: 'ዝዓደምኩሞ ምስ ከፈለ +10 ነጻ መዓልቲ ረኸቡ።',
     plans: 'ወርሓዊ ክፍሊት (14 መዓልቲ ነጻ)',
@@ -108,13 +92,9 @@ export const PROFILE_COPY: Record<
     },
   },
   en: {
-    tg: 'Telegram Bot (@SuqSmartBot)',
-    cadenceTitle: 'Report Cadence',
-    cadences: { daily: 'Daily (8:00 PM)', weekly: 'Weekly', instant: 'Instant (Now)' },
-    sendReport: "Send Today's Report Now",
-    sendingReport: 'Sending report...',
-    linkBtn: 'Open Bot in Telegram',
-    copy: 'Copy /link',
+    tg: 'Telegram Bot',
+    tgDesc: 'Get instant sales, expenses, credit, and stock reports right in Telegram.',
+    connectBot: 'Connect Telegram Bot',
     ref: 'Referral Reward Code',
     refDesc: 'Get +10 free days (or 30% commission) for every referred shop that subscribes.',
     plans: 'Subscription Plans (14-Day Free Trial)',

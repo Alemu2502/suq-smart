@@ -46,6 +46,20 @@ const TG_COPIED: Record<Language, string> = {
   en: 'Reminder copied — paste in Telegram',
 };
 
+const PAID_LABEL: Record<Language, string> = {
+  am: 'ከፈለ',
+  om: 'Kaffalame',
+  ti: 'ከፊሉ',
+  en: 'Paid',
+};
+
+const MODE_HINT: Record<Language, { pay: string; edit: string; badPay: string }> = {
+  am: { pay: 'ከፈለ — ከቀሪ ዕዳ ይቀነሳል', edit: 'አስተካክል — አዲስ ጠቅላላ ዕዳ', badPay: 'ከ0 በላይ የክፍያ መጠን ያስገቡ' },
+  om: { pay: 'Kaffalame — liqii irraa hirʼata', edit: 'Sirreessi — idaʼama haaraa', badPay: 'Hamma kaffaltii 0 ol galchi' },
+  ti: { pay: 'ከፊሉ — ካብ ዕዳ ይንኪ', edit: 'ኣስተኻኽል — ሓድሽ ጠቕላላ ዕዳ', badPay: 'ካብ 0 ንላዕሊ መጠን ክፍሊት ኣእቱ' },
+  en: { pay: 'Paid — subtracts from remaining debt', edit: 'Edit Total — direct balance override', badPay: 'Enter a payment amount greater than 0' },
+};
+
 export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', onRecordPayment, onEditDebt, onUpdatePhone, onRemoveEntry, onDelete, onNotify }: DebtorCardProps) {
   const [mode, setMode] = useState<'none' | 'pay' | 'edit' | 'phone' | 'del'>('none');
   const [amtInput, setAmtInput] = useState('');
@@ -56,12 +70,14 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
   const split = calcCustomerSplit(c);
   const displayDebt = scope === 'dubie' ? split.remDubie : scope === 'bidr' ? split.remBidr : c.totalDebt;
   const entries = (c.entries ?? []).filter((e) => e.total > 0 && (scope === 'all' || (e.entryType ?? 'dubie') === scope));
+  const payments = (c.entries ?? []).filter((e) => e.total < 0);
 
   const tags = TAG_LABELS[lang];
   const badgeText = scope === 'dubie' ? tags.dubie : scope === 'bidr' ? tags.bidr : split.remDubie > 0 && split.remBidr > 0 ? tags.both : split.remBidr > 0 ? tags.bidr : tags.dubie;
   const badgeStyle = scope === 'bidr' || (scope === 'all' && split.remDubie === 0 && split.remBidr > 0) ? 'bg-sky-50 text-sky-700' : scope === 'all' && split.remDubie > 0 && split.remBidr > 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-800';
 
-  const paidLabel = lang === 'am' ? 'ተከፍሏል' : lang === 'om' ? 'Kaffalame' : lang === 'ti' ? 'ተኸፊሉ' : 'Paid';
+  const paidLabel = PAID_LABEL[lang];
+  const modeHint = MODE_HINT[lang];
   const addPhoneLabel = lang === 'am' ? '+ ስልክ ጨምር' : lang === 'om' ? '+ Bilbila Dabali' : lang === 'ti' ? '+ ስልኪ ወስኽ' : '+ Add Phone';
 
   const handleTelegram = async () => {
@@ -85,7 +101,10 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
       return;
     }
     const val = Math.max(0, roundMoney(Number(amtInput) || 0));
-    if (mode === 'pay' && val > 0) onRecordPayment(c.id, Math.min(c.totalDebt, val));
+    if (mode === 'pay') {
+      if (val <= 0) { setInlineErr(modeHint.badPay); return; }
+      onRecordPayment(c.id, Math.min(c.totalDebt, val));
+    }
     if (mode === 'edit' && onEditDebt) onEditDebt(c.id, val);
     setMode('none');
   };
@@ -116,12 +135,17 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
         </div>
       </div>
 
-      <DebtorItemsList lang={lang} role={role} customerId={c.id} entries={entries} totalDebt={displayDebt} onRemoveEntry={onRemoveEntry} />
+      <DebtorItemsList lang={lang} role={role} customerId={c.id} entries={entries} payments={payments} totalDebt={displayDebt} onRemoveEntry={onRemoveEntry} />
 
       {(mode === 'pay' || mode === 'edit' || mode === 'phone') && (
         <div className="space-y-1">
+          {(mode === 'pay' || mode === 'edit') && (
+            <p className={`text-[10px] font-extrabold px-1 ${mode === 'pay' ? 'text-emerald-700' : 'text-sky-700'}`}>
+              {mode === 'pay' ? modeHint.pay : modeHint.edit}
+            </p>
+          )}
           <div className="flex items-center gap-1.5">
-            <input type={mode === 'phone' ? 'tel' : 'number'} inputMode={mode === 'phone' ? 'tel' : 'decimal'} maxLength={mode === 'phone' ? 13 : undefined} placeholder={mode === 'phone' ? '0911223344 / +251911223344' : 'ETB'} autoFocus value={mode === 'phone' ? phoneInput : amtInput} onChange={(e) => { setInlineErr(null); if (mode === 'phone') { setPhoneInput(sanitizeEtPhone(e.target.value)); } else { setAmtInput(e.target.value); } }} className={`min-w-0 flex-1 min-h-[38px] rounded-xl border-2 px-2.5 py-1.5 text-xs font-extrabold ${inlineErr ? 'border-rose-500 bg-rose-50/40' : 'border-emerald-500'}`} />
+            <input type={mode === 'phone' ? 'tel' : 'number'} inputMode={mode === 'phone' ? 'tel' : 'decimal'} maxLength={mode === 'phone' ? 13 : undefined} placeholder={mode === 'phone' ? '09... / +2519...' : 'ETB'} autoFocus value={mode === 'phone' ? phoneInput : amtInput} onChange={(e) => { setInlineErr(null); if (mode === 'phone') { setPhoneInput(sanitizeEtPhone(e.target.value)); } else { setAmtInput(e.target.value); } }} className={`min-w-0 flex-1 min-h-[38px] rounded-xl border-2 px-2.5 py-1.5 text-xs font-extrabold ${inlineErr ? 'border-rose-500 bg-rose-50/40' : mode === 'edit' ? 'border-sky-500' : 'border-emerald-500'}`} />
             <button type="button" onClick={commitMode} aria-label="Confirm" className="min-h-[38px] rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white"><Check className="h-4 w-4" /></button>
             <button type="button" onClick={() => { setMode('none'); setInlineErr(null); }} aria-label="Cancel" className="min-h-[38px] rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-600">✕</button>
           </div>

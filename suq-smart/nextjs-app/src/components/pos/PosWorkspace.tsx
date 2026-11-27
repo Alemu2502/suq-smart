@@ -6,7 +6,7 @@ import { Language, ToastMessage } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
 import { ActiveTab, BottomNav } from './BottomNav';
-import { InstallAppPrompt } from './InstallAppPrompt';
+import { InstallAppModal } from './InstallAppModal';
 
 interface Props {
   lang: Language;
@@ -76,7 +76,7 @@ export function PosWorkspace({
           </select>
         </header>
 
-        <InstallAppPrompt lang={lang} />
+        <InstallAppModal lang={lang} />
 
         {toast && (
           <div role="status" className={`shrink-0 flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center text-xs font-bold text-white shadow-sm ${toast.type === 'error' ? 'bg-rose-600' : toast.type === 'success' ? 'bg-emerald-800' : 'bg-slate-900'}`}>

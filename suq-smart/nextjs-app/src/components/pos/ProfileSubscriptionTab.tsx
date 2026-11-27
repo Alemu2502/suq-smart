@@ -1,12 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Bot, Copy, Crown, LogOut, Gift, Check, ShieldCheck, Send, ExternalLink, Loader2 } from 'lucide-react';
-import { Customer, ExpenseEntry, Language, Sale, ShopProfile, SubscriptionTier, TelegramCadence, ToastType, UserRole } from '@/types/pos';
+import React, { useState } from 'react';
+import { Bot, Crown, LogOut, Gift, ShieldCheck, ExternalLink } from 'lucide-react';
+import { Language, ShopProfile, SubscriptionTier, ToastType, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
-import { idbGetMeta, idbSetMeta } from '@/db/idbStorage';
-import { sumMoney } from '@/utils/money';
 import { SubVerifyDrawer } from './SubVerifyDrawer';
 import { PinChangeDrawer } from './PinChangeDrawer';
 import { PROFILE_COPY, TIER_PRICES } from './profileCopy';
@@ -16,84 +14,26 @@ interface Props {
   shop: ShopProfile;
   role: UserRole;
   activeTier: SubscriptionTier;
-  sales?: Sale[];
-  expenses?: ExpenseEntry[];
-  customers?: Customer[];
   onSelectTier: (tier: SubscriptionTier) => void;
   onLockScreen: () => void;
   onNotify: (msg: string, type?: ToastType) => void;
 }
 
 export function ProfileSubscriptionTab({
-  lang, shop, role, activeTier, sales = [], expenses = [], customers = [],
+  lang, shop, role, activeTier,
   onSelectTier, onLockScreen, onNotify,
 }: Props) {
-  const [cadence, setCadence] = useState<TelegramCadence>('daily');
-  const [copied, setCopied] = useState(false);
-  const [sendingReport, setSendingReport] = useState(false);
-  const [previewMsg, setPreviewMsg] = useState<string | null>(null);
   const [pendingTier, setPendingTier] = useState<SubscriptionTier | null>(null);
 
   const c = PROFILE_COPY[lang] ?? PROFILE_COPY.am;
   const backupCode = `SUQ-${shop.id.slice(0, 4).toUpperCase()}-ET`;
   const maskedPhone = shop.ownerPhone.length >= 4 ? `${shop.ownerPhone.slice(0, 2)}•• •••• ${shop.ownerPhone.slice(-2)}` : '••••';
-
-  useEffect(() => {
-    void idbGetMeta<TelegramCadence>('telegram_cadence').then((saved) => {
-      if (saved) setCadence(saved);
-    });
-  }, []);
-
-  const handleSelectCadence = (next: TelegramCadence) => {
-    setCadence(next);
-    void idbSetMeta('telegram_cadence', next);
-    onNotify(t(lang, 'savedSuccess'), 'success');
-  };
+  const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || 'suqsmart_addis_bot';
+  const telegramBotUrl = `https://t.me/${botUsername}?start=${encodeURIComponent(shop.referralCode)}`;
 
   const copyText = (txt: string, label = '') => {
     navigator.clipboard?.writeText(txt).catch(() => undefined);
-    setCopied(true);
     onNotify(`${t(lang, 'savedSuccess')} ${label ? `(${label})` : ''}`, 'success');
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleSendReport = async () => {
-    setSendingReport(true);
-    try {
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const activeSales = sales.filter((s) => s.status === 'completed' && s.createdAt.startsWith(todayStr));
-      const grossSales = sumMoney(activeSales.map((s) => s.totalAmount));
-      const netProfit = sumMoney(activeSales.map((s) => s.totalProfit));
-      const cashTotal = sumMoney(activeSales.filter((s) => s.paymentMethod === 'cash').map((s) => s.totalAmount));
-      const digitalTotal = sumMoney(activeSales.filter((s) => s.paymentMethod === 'telebirr').map((s) => s.totalAmount));
-      const activeExpenses = expenses.filter((e) => e.createdAt.startsWith(todayStr));
-      const expensesTotal = sumMoney(activeExpenses.map((e) => e.amount));
-      const totalDebt = sumMoney(customers.map((cust) => cust.totalDebt));
-
-      const res = await fetch('/api/telegram/send-report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          shopId: shop.id,
-          shopName: shop.shopName,
-          subCity: shop.subCity,
-          referralCode: shop.referralCode,
-          cadence,
-          lang,
-          metrics: { grossSales, netProfit, cashTotal, digitalTotal, expensesTotal, totalDebt },
-        }),
-      });
-
-      const data = (await res.json()) as { ok?: boolean; preview?: boolean; formattedMessage?: string };
-      if (data.formattedMessage) {
-        setPreviewMsg(data.formattedMessage);
-        onNotify(data.preview ? t(lang, 'reportPreview') : t(lang, 'telegramReportSent'), 'success');
-      }
-    } catch {
-      onNotify(t(lang, 'syncError'), 'error');
-    } finally {
-      setSendingReport(false);
-    }
   };
 
   const pendingPlan = TIER_PRICES.find((p) => p.id === pendingTier) ?? TIER_PRICES[0];
@@ -112,53 +52,36 @@ export function ProfileSubscriptionTab({
       </div>
 
       <div className="rounded-2xl bg-sky-50 p-3.5 border border-sky-200 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-xs font-extrabold text-sky-900"><Bot className="h-4 w-4 text-sky-600" /> {c.tg}</span>
-          <a href={`https://t.me/SuqSmartBot?start=${shop.referralCode}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-sky-600 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm hover:bg-sky-700">
-            <ExternalLink className="h-3 w-3" /> {c.linkBtn}
-          </a>
-        </div>
         <div className="space-y-1">
-          <span className="text-[10px] font-bold text-sky-800">{c.cadenceTitle}:</span>
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-sky-100/70 p-1">
-            {(['daily', 'weekly', 'instant'] as TelegramCadence[]).map((k) => (
-              <button key={k} type="button" onClick={() => handleSelectCadence(k)} className={`min-h-[32px] rounded-lg py-1 px-1 text-[10px] font-extrabold transition truncate ${cadence === k ? 'bg-sky-700 text-white shadow-sm' : 'text-sky-900 hover:bg-white/60'}`}>{c.cadences[k]}</button>
-            ))}
-          </div>
+          <span className="flex items-center gap-1.5 text-xs font-extrabold text-sky-900">
+            <Bot className="h-4 w-4 text-sky-600" /> {c.tg}
+          </span>
+          <p className="text-[11px] text-sky-800">{c.tgDesc}</p>
         </div>
-        <div className="flex items-center justify-between rounded-xl bg-white px-3 py-2 border border-sky-200">
-          <span className="font-mono text-xs font-bold text-slate-700 truncate">/link {shop.referralCode}</span>
-          <button type="button" onClick={() => copyText(`/link ${shop.referralCode}`, c.copy)} className="flex items-center gap-1 text-xs font-bold text-sky-700">{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {c.copy}</button>
-        </div>
-        <button type="button" disabled={sendingReport} onClick={() => void handleSendReport()} className="flex w-full min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-sky-700 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-sky-800 disabled:opacity-50 active:scale-98">
-          {sendingReport ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-          <span>{sendingReport ? c.sendingReport : c.sendReport}</span>
-        </button>
+        <a
+          href={telegramBotUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-sky-700 active:scale-[0.99]"
+        >
+          <ExternalLink className="h-4 w-4" />
+          <span>{c.connectBot}</span>
+        </a>
       </div>
 
-      {previewMsg && (
-        <div className="rounded-2xl bg-slate-900 p-3.5 text-white border border-slate-700 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold text-emerald-400">{t(lang, 'reportPreview')}</span>
-            <button type="button" onClick={() => setPreviewMsg(null)} className="text-slate-400 text-xs hover:text-white">✕</button>
-          </div>
-          <pre className="whitespace-pre-wrap font-sans text-xs bg-slate-950 p-2.5 rounded-xl text-slate-200 border border-slate-800 overflow-x-auto">{previewMsg}</pre>
-          <button type="button" onClick={() => copyText(previewMsg, t(lang, 'reportCopied'))} className="flex w-full min-h-[36px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-700 active:scale-95">
-            <Copy className="h-3.5 w-3.5" /> {t(lang, 'copyReport')}
-          </button>
-        </div>
-      )}
-
       <div className="rounded-2xl bg-amber-50 p-3.5 border border-amber-200 space-y-1">
-        <div className="flex items-center justify-between"><span className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900"><Gift className="h-4 w-4 text-amber-600" /> {c.ref}</span><button type="button" onClick={() => copyText(shop.referralCode, shop.referralCode)} className="rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-extrabold text-white">{shop.referralCode}</button></div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900"><Gift className="h-4 w-4 text-amber-600 shrink-0" /> {c.ref}</span>
+          <button type="button" onClick={() => copyText(shop.referralCode, shop.referralCode)} className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-extrabold text-white">{shop.referralCode}</button>
+        </div>
         <p className="text-[11px] text-amber-800">{c.refDesc}</p>
       </div>
 
       {role === 'owner' && (
         <>
           <div className="rounded-2xl bg-white p-3.5 border border-slate-200 flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800"><ShieldCheck className="h-4 w-4 text-emerald-600" /> {c.recTitle}</span>
-            <button type="button" onClick={() => copyText(backupCode, backupCode)} className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-extrabold text-slate-900">{backupCode}</button>
+            <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800"><ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" /> {c.recTitle}</span>
+            <button type="button" onClick={() => copyText(backupCode, backupCode)} className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-extrabold text-slate-900">{backupCode}</button>
           </div>
           <PinChangeDrawer lang={lang} onSuccess={(msg) => onNotify(msg, 'success')} />
           <div className="space-y-2 rounded-2xl bg-white p-3.5 border border-slate-200">

@@ -190,15 +190,17 @@ export function usePosStore(
 
   const recordCreditPay = (id: string, paid: number) => {
     const res = applyPaymentToCustomers(customers, id, paid, lang);
+    if (!res.changed) return;
     setAndSave('customers', setCustomers, () => res.next);
-    if (res.changed) void queueOutbox('customers', id, 'UPDATE', { ...res.changed });
+    void queueOutbox('customers', id, 'UPDATE', { ...res.changed });
     notify(`${t(lang, 'savedSuccess')} (-${roundMoney(paid).toLocaleString()} ETB)`, 'success');
   };
 
   const editDebt = (id: string, newTotal: number) => {
     const res = adjustCustomerBalance(customers, id, newTotal, lang);
+    if (!res.changed) return;
     setAndSave('customers', setCustomers, () => res.next);
-    if (res.changed) void queueOutbox('customers', id, 'UPDATE', { ...res.changed });
+    void queueOutbox('customers', id, 'UPDATE', { ...res.changed });
     notify(t(lang, 'savedSuccess'), 'success');
   };
 
