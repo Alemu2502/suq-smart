@@ -96,12 +96,12 @@ The codebase is engineered to senior architectural standards with crisp, high-si
 
 ### Credit Math: `recordCreditPay` vs. `editDebt`
 - **Partial Payments (`recordCreditPay`)**: Subtracted cleanly using integer-cent subtraction (`subMoney`). Zero-balance customers remain preserved in the customer database for future credit cycles.
-- **Direct Balance Edits (`editDebt`)**: Update the remaining balance directly using rounded integer-cent math. They do not create a payment or synthetic ledger entry.
+- **Direct Balance Edits (`editDebt`)**: Replace the remaining balance using integer-cent math and append a signed `Balance Adjustment` entry to the customer ledger. These overrides remain distinct from recorded payments.
 
 ### Telegram bot commands
 - Profile and Reports link to the bot; reports are requested from the bot chat rather than sent redundantly from the Reports screen.
 - `/start <referralCode>` links an existing shop to its Telegram chat; if the shop has not synced yet, its link is held until sync completes. `/help`, `/menu`, `/daily`, `/weekly`, `/monthly`, `/alltime`, `/custom YYYY-MM-DD YYYY-MM-DD`, `/credit`, `/stock`, `/expenses`, and `/lang` are supported in Amharic, Afaan Oromoo, Tigrinya, and English.
-- `/menu` and `/help` show a six-button, 2x3 report/credit/stock/language grid. Language preferences are stored in `telegram_chat_settings`.
+- `/menu` and `/help` show inline buttons for all 12 bot commands. Language preferences are stored in both `telegram_chat_settings` and `shops.language`.
 
 ### Ledger photo scanning
 - The app captures a notebook/receipt photo and posts it to `/api/ai/scan-ledger`. Configure `AI_SCAN_API_URL` on the Worker to enable extraction; the service expects `{ "rows": [{ "name": "...", "qty": 1, "buyingCost": 1, "sellingPrice": 1 }] }`.
@@ -116,16 +116,17 @@ The codebase is engineered to senior architectural standards with crisp, high-si
 - Safe-area inset handling for modern mobile viewports (iOS Safari navigation bars and Android gestures).
 
 ### Cross-Platform PWA Installation (`InstallAppModal.tsx`)
-- **Android / Chrome / Edge**: Captures native `beforeinstallprompt` and renders a sleek 1-click "Install App" pill.
-- **iOS Safari**: Automatically detects iOS devices and renders an intuitive 2-step visual prompt:
+- **Android / Chrome / Edge**: Captures native `beforeinstallprompt`; the prominent "Install App" button opens the native install prompt when available.
+- **iOS Safari**: Automatically detects iOS devices and shows an intuitive 2-step visual guide after the install button is tapped:
   1. *Tap the Share icon in the Safari toolbar*
   2. *Select "Add to Home Screen"*
 - **Service Worker (`public/sw.js`)**: Pre-caches application shell, icons, and webmanifest for instant offline launch.
 
 ### Privacy & Clean Onboarding
-- No default demo PINs are created; missing PINs must be set or recovered by the owner.
-- Owner phone numbers are not shown on profile or lock screens.
-- Clean first-time onboarding screen featuring a single "Try Live Demo Shop (1-Click)" button.
+- The root screen supports account sign-in and shop registration with email or Ethiopian phone plus password.
+- Owner PIN recovery verifies the shop account password server-side; cashier PIN resets are owner-managed.
+- Demo data and shop PIN records are isolated from real shops. Demo PINs are `1234` (Owner) and `0000` (Staff); PIN changes are disabled in Demo Mode.
+- `/lock` is available only after a shop profile has been saved on the device.
 
 ### Four-language interface
 The interface supports **Amharic (አማርኛ)**, **Afaan Oromoo**, **Tigrinya (ትግርኛ)**, and **English**.
@@ -134,7 +135,7 @@ The interface supports **Amharic (አማርኛ)**, **Afaan Oromoo**, **Tigrinya 
 
 ## 5. Runtime configuration
 
-Set the Worker secrets and apply all database migrations before enabling Telegram linking and reports:
+Set the Worker secrets and apply all database migrations before enabling account auth, Telegram linking, or reports:
 
 ```powershell
 Set-Location backend-api
@@ -145,7 +146,7 @@ npx wrangler secret put AI_SCAN_API_URL
 npx wrangler secret put AI_SCAN_API_KEY
 ```
 
-Set `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` in the web build to override the default bot username. Set `NEXT_PUBLIC_API_URL` to the Worker origin. The AI scan endpoint and API key are optional; without them, users can complete the import manually.
+Set `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` in the web build to override the default bot username. Set `NEXT_PUBLIC_API_URL` to the Worker origin; the Next.js backend proxy uses it for authentication and sync. Apply `backend-api/migrations/0005_shop_auth.sql` to add account credentials, sessions, and login throttling. Account passwords are stored as salted PBKDF2 hashes; browser sessions use HttpOnly cookies. The AI scan endpoint and API key are optional; without them, users can complete the import manually.
 
 ## 6. Directory Structure
 
@@ -157,7 +158,8 @@ suq-smart/
 │   ├── migrations/
 │   │   ├── 0001_init.sql
 │   │   ├── 0002_telegram_bot.sql
-│   │   └── 0003_telegram_pending_links.sql
+│   │   ├── 0003_telegram_pending_links.sql
+│   │   └── 0004_shop_language.sql
 │   ├── src/
 │   │   ├── controllers/                       # Health, sync, Telegram, and AI scan handlers
 │   │   ├── db/                                # Neon client & sync repository

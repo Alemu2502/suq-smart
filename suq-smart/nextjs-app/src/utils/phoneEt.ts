@@ -26,7 +26,7 @@ export function toIntlPhone(raw?: string): string | null {
 }
 
 export function calcCustomerSplit(c: Customer) {
-  const pos = (c.entries ?? []).filter((e) => e.total > 0);
+  const pos = (c.entries ?? []).filter((e) => e.total > 0 && e.entryType !== 'adjustment');
   if (pos.length === 0) {
     return { grossDubie: c.totalDebt, paidDubie: 0, remDubie: c.totalDebt, grossBidr: 0, paidBidr: 0, remBidr: 0 };
   }
@@ -62,7 +62,7 @@ export function calcCustomerSplit(c: Customer) {
 export function buildReminderText(lang: Language, shop: string, cust: Customer): string {
   const sName = formatDisplayName(shop, lang);
   const cName = formatDisplayName(cust.name, lang);
-  const taken = (cust.entries ?? []).filter((e) => e.total > 0);
+  const taken = (cust.entries ?? []).filter((e) => e.total > 0 && e.entryType !== 'adjustment');
   const lines = taken
     .map((e) => `• ${formatDisplayName(e.itemName, lang)}${e.entryType !== 'bidr' ? ` x${e.qty} (${e.unitPrice})` : ''} = ${e.total.toLocaleString()} ETB`)
     .join('\n');

@@ -29,7 +29,11 @@ export async function bindTelegramChatId(
 
     const res = await client.query<{ shop_name: string }>(
       `UPDATE shops
-       SET telegram_chat_id = $1::bigint
+       SET telegram_chat_id = $1::bigint,
+           language = COALESCE(
+             (SELECT language FROM telegram_chat_settings WHERE chat_id = $1::bigint),
+             shops.language
+           )
        WHERE UPPER(referral_code) = $2
          AND (telegram_chat_id IS NULL OR telegram_chat_id = $1::bigint)
          AND NOT EXISTS (

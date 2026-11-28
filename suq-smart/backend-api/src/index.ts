@@ -6,6 +6,7 @@ import { healthRoutes } from './routes/health.routes';
 import { syncRoutes } from './routes/sync.routes';
 import { telegramRoutes } from './routes/telegram.routes';
 import { aiRoutes } from './routes/ai.routes';
+import { authRoutes } from './routes/auth.routes';
 
 const app = new Hono<AppEnv>();
 
@@ -16,6 +17,7 @@ app.route('/api/health', healthRoutes);
 app.route('/api/sync', syncRoutes);
 app.route('/api/telegram', telegramRoutes);
 app.route('/api/ai', aiRoutes);
+app.route('/api/auth', authRoutes);
 
 app.notFound(notFoundHandler);
 app.onError(errorHandler);

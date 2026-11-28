@@ -1,5 +1,5 @@
-const CACHE_NAME = 'suqsmart-pwa-v1';
-const PRECACHE_ASSETS = ['/', '/icon.svg', '/favicon.ico', '/manifest.webmanifest'];
+const CACHE_NAME = 'suqsmart-pwa-v2';
+const PRECACHE_ASSETS = ['/', '/lock', '/icon.svg', '/favicon.ico', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

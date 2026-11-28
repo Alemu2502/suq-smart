@@ -5,6 +5,30 @@ const APP_PEPPER = 'suqsmart-et-rbac-v2';
 export const MAX_PIN_ATTEMPTS = 3;
 export const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 
+export function getPinRecordKey(shopId: string, role: 'owner' | 'helper'): string {
+  return `pin_record:${shopId}:${role}`;
+}
+
+export function getPinLockKey(shopId: string, action: 'unlock' | 'change'): string {
+  return `pin_${action}_lock:${shopId}`;
+}
+
+export async function migrateLegacyPinMetadata(shopId: string): Promise<void> {
+  const entries: Array<[string, string]> = [
+    ['owner_pin_record', getPinRecordKey(shopId, 'owner')],
+    ['helper_pin_record', getPinRecordKey(shopId, 'helper')],
+    ['pin_unlock_lock', getPinLockKey(shopId, 'unlock')],
+    ['pin_change_lock', getPinLockKey(shopId, 'change')],
+  ];
+  await Promise.all(entries.map(async ([legacyKey, scopedKey]) => {
+    const [scoped, legacy] = await Promise.all([
+      idbGetMeta<unknown>(scopedKey),
+      idbGetMeta<unknown>(legacyKey),
+    ]);
+    if (scoped === null && legacy !== null) await idbSetMeta(scopedKey, legacy);
+  }));
+}
+
 export function generateSalt(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);

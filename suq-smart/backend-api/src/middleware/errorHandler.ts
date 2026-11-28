@@ -3,11 +3,11 @@ import { ZodError } from 'zod';
 import type { AppEnv } from '../types/env';
 
 export class AppError extends Error {
-  public readonly statusCode: 400 | 401 | 403 | 404 | 409 | 500 | 503;
+  public readonly statusCode: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503;
   public readonly code: string;
 
   constructor(
-    statusCode: 400 | 401 | 403 | 404 | 409 | 500 | 503,
+    statusCode: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503,
     code: string,
     message: string
   ) {

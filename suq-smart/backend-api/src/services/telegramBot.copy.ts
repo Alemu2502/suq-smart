@@ -14,16 +14,24 @@ export const BOT_COPY: Record<Language, {
   customHint: string;
   report: string;
   sales: string;
-  profit: string;
+  net: string;
   cash: string;
   digital: string;
   expenses: string;
   debt: string;
   credit: string;
+  dubie: string;
+  bidr: string;
   stock: string;
   expenseList: string;
   noData: string;
-  buttons: { today: string; week: string; month: string; credit: string; stock: string; language: string };
+  noLowStock: string;
+  allTimeLabel: string;
+  buttons: {
+    start: string; help: string; menu: string; today: string; week: string;
+    month: string; allTime: string; custom: string; credit: string;
+    stock: string; expenses: string; language: string;
+  };
   languages: Record<Language, string>;
 }> = {
   am: {
@@ -33,23 +41,27 @@ export const BOT_COPY: Record<Language, {
     linkPending: 'የሱቅዎ መረጃ ሲመሳሰል ቴሌግራም ይገናኛል። እባክዎ መተግበሪያውን ከኢንተርኔት ጋር ያመሳስሉ።',
     invalidReferral: 'የግብዣ ኮዱ አልተገኘም ወይም ሌላ ቴሌግራም አስቀድሞ ተገናኝቷል።',
     menu: 'ሪፖርት ወይም መረጃ ለማግኘት ቁልፍ ይምረጡ።',
-    help: 'ትዕዛዞች: /menu, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang.',
+    help: 'ትዕዛዞች: /start <referralCode>, /help, /menu, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang.',
     noShop: 'የተገናኘ ሱቅ አልተገኘም። ከፕሮፋይልዎ ያገናኙ።',
     languagePrompt: 'የቦት ቋንቋ ይምረጡ።',
     languageChanged: 'የቦት ቋንቋ ተቀይሯል።',
     customHint: 'ቀኖችን እንዲህ ይላኩ: /custom YYYY-MM-DD YYYY-MM-DD',
     report: 'የሽያጭ ሪፖርት',
     sales: 'ጠቅላላ ሽያጭ',
-    profit: 'ትርፍ',
+    net: 'የተጣራ ትርፍ/ኪሳራ',
     cash: 'ጥሬ ገንዘብ',
-    digital: 'ዲጂታል ክፍያ',
+    digital: 'ቴሌብር / ባንክ',
     expenses: 'ወጪዎች',
-    debt: 'ያልተከፈለ ዱቤ',
-    credit: 'የደንበኛ ዱቤ',
+    debt: 'ዱቤ/ብድር',
+    credit: 'ያልተከፈለ ዱቤ/ብድር',
+    dubie: 'ዱቤ',
+    bidr: 'ብድር',
     stock: 'የክምችት ማጠቃለያ',
     expenseList: 'የቅርብ ወጪዎች',
     noData: 'ምንም መረጃ አልተገኘም።',
-    buttons: { today: '📊 የዛሬ / Daily', week: '📅 የዚህ ሳምንት / Weekly', month: '🗓️ የዚህ ወር / Monthly', credit: '💳 ዱቤ/ብድር / Credit', stock: '📦 ክምችት / Stock', language: '🌐 ቋንቋ / Lang' },
+    noLowStock: 'ዝቅተኛ ክምችት ያለው ምርት የለም።',
+    allTimeLabel: 'የሁሉም ጊዜ',
+    buttons: { start: '🏠 መነሻ', help: '❔ እርዳታ', menu: '☰ ምናሌ', today: '📊 የዛሬ', week: '📅 የዚህ ሳምንት', month: '🗓️ የዚህ ወር', allTime: '📈 የሁሉም ጊዜ', custom: '🗓️ ቀን ምረጥ', credit: '💳 ዱቤ/ብድር', stock: '📦 ክምችት', expenses: '🧾 ወጪዎች', language: '🌐 ቋንቋ' },
     languages: { am: 'አማርኛ', om: 'ኦሮምኛ', ti: 'ትግርኛ', en: 'English' },
   },
   om: {
@@ -59,23 +71,27 @@ export const BOT_COPY: Record<Language, {
     linkPending: 'Suuqiin keessan yeroo odeeffannoon appii waliin walsimsiifamu Telegram waliin ni walqabata. Appii interneetii waliin walsimsiisaa.',
     invalidReferral: 'Koodiin affeerraa hin argamne yookaan Telegram biraa duraan walqabateera.',
     menu: 'Gabaasa ykn odeeffannoo argachuuf filannoo tuqi.',
-    help: 'Ajajawwan: /menu, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang.',
+    help: 'Ajajawwan: /start <referralCode>, /help, /menu, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang.',
     noShop: 'Suuqiin walqabate hin argamne. Profile keessan irraa walqabsiisaa.',
     languagePrompt: 'Afaan botii filadhaa.',
     languageChanged: 'Afaan botii jijjiirameera.',
     customHint: 'Guyyaa akkana ergaa: /custom YYYY-MM-DD YYYY-MM-DD',
     report: 'Gabaasa Gurgurtaa',
     sales: 'Gurgurtaa Waliigalaa',
-    profit: 'Buʼaa',
+    net: 'Buʼaa/Kasaaraa Qulqulluu',
     cash: 'Maallaqa Callaa',
-    digital: 'Kaffaltii Dijitaalaa',
+    digital: 'Telebirr / Baankii',
     expenses: 'Baasii',
-    debt: 'Liqii Kaffalamuu Hafe',
-    credit: 'Liqii Maamiltootaa',
+    debt: 'Liqii Meeshaa/Maallaqaa',
+    credit: 'Liqii Kaffalamuu Hafe',
+    dubie: 'Liqii Meeshaa',
+    bidr: 'Liqii Maallaqaa',
     stock: 'Cuunfaa Kuusaa',
     expenseList: 'Baasii Dhiheenya',
     noData: 'Odeeffannoon hin argamne.',
-    buttons: { today: '📊 Harʼaa / Daily', week: '📅 Torban Kanaa / Weekly', month: '🗓️ Jiʼa Kanaa / Monthly', credit: '💳 Liqii / Credit', stock: '📦 Kuusaa / Stock', language: '🌐 Afaan / Lang' },
+    noLowStock: 'Meeshaan kuusaa xiqqaa qabu hin jiru.',
+    allTimeLabel: 'Yeroo Hundaa',
+    buttons: { start: '🏠 Jalqabi', help: '❔ Gargaarsa', menu: '☰ Filannoo', today: '📊 Harʼaa', week: '📅 Torban Kanaa', month: '🗓️ Jiʼa Kanaa', allTime: '📈 Yeroo Hundaa', custom: '🗓️ Guyyaa Filadhu', credit: '💳 Liqii', stock: '📦 Kuusaa', expenses: '🧾 Baasii', language: '🌐 Afaan' },
     languages: { am: 'Afaan Amaaraa', om: 'Afaan Oromoo', ti: 'Afaan Tigree', en: 'English' },
   },
   ti: {
@@ -85,23 +101,27 @@ export const BOT_COPY: Record<Language, {
     linkPending: 'ዱኳንኩም ሓበሬታ ኣፕ ምስ ተመሳሰለ ምስ Telegram ክራኸብ እዩ። በጃኹም ኣፕ ኣብ ኢንተርነት ኣመሳስሉ።',
     invalidReferral: 'ኮድ ዕድመ ኣይተረኽበን ወይ ካልእ Telegram ድሮ ተራኺቡ ኣሎ።',
     menu: 'ጸብጻብ ወይ ሓበሬታ ንምርካብ ምርጫ ጠውቑ።',
-    help: 'ትእዛዛት: /menu, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang.',
+    help: 'ትእዛዛት: /start <referralCode>, /help, /menu, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang.',
     noShop: 'ዝተራኸበ ዱኳን ኣይተረኽበን። ካብ Profile ኣራኽቡ።',
     languagePrompt: 'ቋንቋ ቦት ምረጹ።',
     languageChanged: 'ቋንቋ ቦት ተቐይሩ።',
     customHint: 'ዕለታት ከምዚ ስደዱ: /custom YYYY-MM-DD YYYY-MM-DD',
     report: 'ጸብጻብ መሸጣ',
     sales: 'ጠቕላላ መሸጣ',
-    profit: 'መኽሰብ',
+    net: 'ጽሩይ መኽሰብ/ክሳራ',
     cash: 'ጥረ ገንዘብ',
-    digital: 'ዲጂታል ክፍሊት',
+    digital: 'Telebirr / ባንኪ',
     expenses: 'ወጻኢታት',
-    debt: 'ዘይተኸፍለ ልቃሕ',
-    credit: 'ልቃሕ ዓማዊል',
+    debt: 'ልቃሕ ኣቕሓ/ገንዘብ',
+    credit: 'ዘይተኸፍለ ልቃሕ',
+    dubie: 'ልቃሕ ኣቕሓ',
+    bidr: 'ልቃሕ ገንዘብ',
     stock: 'ጠቕላላ ክምችት',
     expenseList: 'ናይ ቀረባ ወጻኢታት',
     noData: 'ሓበሬታ ኣይተረኽበን።',
-    buttons: { today: '📊 ናይ ሎሚ / Daily', week: '📅 ናይዚ ሰሙን / Weekly', month: '🗓️ ናይዚ ወርሒ / Monthly', credit: '💳 ልቃሕ / Credit', stock: '📦 ክምችት / Stock', language: '🌐 ቋንቋ / Lang' },
+    noLowStock: 'ትሑት ክምችት ዘለዎ ኣቕሓ የለን።',
+    allTimeLabel: 'ናይ ኩሉ ግዜ',
+    buttons: { start: '🏠 መበገሲ', help: '❔ ሓገዝ', menu: '☰ ምርጫ', today: '📊 ናይ ሎሚ', week: '📅 ናይዚ ሰሙን', month: '🗓️ ናይዚ ወርሒ', allTime: '📈 ናይ ኩሉ ግዜ', custom: '🗓️ ዕለት ምረጽ', credit: '💳 ልቃሕ', stock: '📦 ክምችት', expenses: '🧾 ወጻኢታት', language: '🌐 ቋንቋ' },
     languages: { am: 'ኣማርኛ', om: 'ኦሮምኛ', ti: 'ትግርኛ', en: 'English' },
   },
   en: {
@@ -111,23 +131,27 @@ export const BOT_COPY: Record<Language, {
     linkPending: 'Your shop will link to Telegram when its app data syncs. Open the app with an internet connection to sync.',
     invalidReferral: 'Referral code not found or another Telegram account is already linked.',
     menu: 'Choose a report or information below.',
-    help: 'Commands: /menu, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang.',
+    help: 'Commands: /start <referralCode>, /help, /menu, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang.',
     noShop: 'No linked shop found. Connect from your profile first.',
     languagePrompt: 'Choose the bot language.',
     languageChanged: 'Bot language updated.',
     customHint: 'Send dates like this: /custom YYYY-MM-DD YYYY-MM-DD',
     report: 'Sales report',
     sales: 'Gross sales',
-    profit: 'Profit',
+    net: 'Net Profit/Loss',
     cash: 'Cash',
-    digital: 'Digital payments',
+    digital: 'Telebirr / Bank',
     expenses: 'Expenses',
-    debt: 'Outstanding credit',
-    credit: 'Customer credit',
+    debt: 'Dubie/Bidr Credit',
+    credit: 'Outstanding Dubie/Bidr',
+    dubie: 'Dubie',
+    bidr: 'Bidr',
     stock: 'Stock summary',
     expenseList: 'Recent expenses',
     noData: 'No records found.',
-    buttons: { today: '📊 Today / Daily', week: '📅 This week / Weekly', month: '🗓️ This month / Monthly', credit: '💳 Credit', stock: '📦 Stock', language: '🌐 Language / Lang' },
+    noLowStock: 'No low-stock items.',
+    allTimeLabel: 'All Time',
+    buttons: { start: '🏠 Start', help: '❔ Help', menu: '☰ Menu', today: '📊 Today', week: '📅 This Week', month: '🗓️ This Month', allTime: '📈 All Time', custom: '🗓️ Choose Dates', credit: '💳 Credit', stock: '📦 Stock', expenses: '🧾 Expenses', language: '🌐 Language' },
     languages: { am: 'Amharic', om: 'Afaan Oromoo', ti: 'Tigrinya', en: 'English' },
   },
 };

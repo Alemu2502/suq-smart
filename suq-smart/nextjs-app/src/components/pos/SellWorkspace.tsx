@@ -5,6 +5,7 @@ import { Package, TrendingUp, Search, X } from 'lucide-react';
 import { CreditEntry, Customer, Language, PaymentMethod, Product, Sale, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName, matchesBilingual } from '@/utils/ethiopicScript';
+import { addisDateKey } from '@/utils/ethiopianDate';
 import { addMoney, mulMoney, subMoney, sumMoney } from '@/utils/money';
 import { DigitalMeta } from '@/utils/usePosStore';
 import { BirrKeypad } from './BirrKeypad';
@@ -50,8 +51,8 @@ export function SellWorkspace({
 
   const copy = BASKET_COPY[lang];
   const units = UNIT_LABELS[lang];
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const todayCompleted = sales.filter((s) => s.status === 'completed' && s.createdAt.startsWith(todayStr));
+  const todayStr = addisDateKey(new Date());
+  const todayCompleted = sales.filter((s) => s.status === 'completed' && addisDateKey(s.createdAt) === todayStr);
   const todayTotal = sumMoney(todayCompleted.map((s) => s.totalAmount));
   const todayProfit = sumMoney(todayCompleted.map((s) => s.totalProfit));
   const basketTotal = sumMoney(cart.map((l) => mulMoney(l.product.sellingPrice, l.qty)));

@@ -60,7 +60,8 @@ export async function telegramWebhookHandler(c: AppContext) {
     if (!databaseUrl) return c.json({ error: 'Database is not configured' }, 503);
     const nextLanguage = callbackData.slice(5) as BotLanguage;
     await setTelegramLanguage(databaseUrl, chatId, nextLanguage);
-    const sent = await send(BOT_COPY[nextLanguage].languageChanged);
+    const linkedShop = await getTelegramShop(databaseUrl, chatId);
+    const sent = await send(BOT_COPY[nextLanguage].languageChanged, menuKeyboard(nextLanguage, linkedShop?.referralCode));
     return sent ? c.json({ ok: true }) : c.json({ error: 'Telegram message could not be sent' }, 502);
   }
 
@@ -69,7 +70,7 @@ export async function telegramWebhookHandler(c: AppContext) {
   const args = parsed?.args ?? '';
   const copy = BOT_COPY[language];
   let reply: string;
-  let keyboard: ReturnType<typeof menuKeyboard> | ReturnType<typeof languageKeyboard> | undefined;
+  let keyboard: ReturnType<typeof menuKeyboard> | ReturnType<typeof languageKeyboard> = menuKeyboard(language);
 
   if (command === 'start' || command === 'link') {
     if (!args) {
@@ -86,19 +87,26 @@ export async function telegramWebhookHandler(c: AppContext) {
       } else {
         reply = `${copy.linked}\n${result.shopName}`;
       }
+      if (result.status === 'linked') {
+        const linkedShop = await getTelegramShop(databaseUrl, chatId);
+        keyboard = menuKeyboard(language, linkedShop?.referralCode);
+      }
     }
   } else if (command === 'lang') {
     reply = copy.languagePrompt;
     keyboard = languageKeyboard(language);
   } else if (command === 'menu') {
     reply = copy.menu;
-    keyboard = menuKeyboard(language);
+    const linkedShop = databaseUrl ? await getTelegramShop(databaseUrl, chatId) : null;
+    keyboard = menuKeyboard(language, linkedShop?.referralCode);
   } else if (command === 'help') {
     reply = copy.help;
-    keyboard = menuKeyboard(language);
+    const linkedShop = databaseUrl ? await getTelegramShop(databaseUrl, chatId) : null;
+    keyboard = menuKeyboard(language, linkedShop?.referralCode);
   } else if (BOT_COMMANDS.has(command as BotCommand)) {
     if (!databaseUrl) return c.json({ error: 'Database is not configured' }, 503);
     const shop = await getTelegramShop(databaseUrl, chatId);
+    keyboard = menuKeyboard(language, shop?.referralCode);
     if (!shop) {
       reply = copy.noShop;
     } else if (command === 'custom' && !args) {

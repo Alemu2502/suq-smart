@@ -90,6 +90,31 @@ export async function idbReplaceAll<T extends { id: string }>(
   });
 }
 
+export async function idbReplaceShopRows<T extends { id: string; shopId: string }>(
+  storeName: 'products' | 'customers' | 'sales' | 'expenses',
+  shopId: string,
+  items: T[]
+): Promise<void> {
+  return runSerializedWrite(async () => {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
+      const request = store.getAll();
+      request.onsuccess = () => {
+        for (const row of request.result as T[]) {
+          if (row.shopId === shopId) store.delete(row.id);
+        }
+        for (const item of items) store.put(item);
+      };
+      request.onerror = () => tx.abort();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error(`Failed replacing ${storeName} shop rows`));
+      tx.onabort = () => reject(tx.error ?? new Error(`Transaction aborted on ${storeName}`));
+    });
+  });
+}
+
 export async function idbPut<T extends { id: string }>(
   storeName: StoreName,
   item: T

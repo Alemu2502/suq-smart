@@ -2,10 +2,12 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Language, ScannedLedgerRow, ShopProfile, SubscriptionTier, ToastMessage, ToastType, UserRole } from '@/types/pos';
+import { usePathname, useRouter } from 'next/navigation';
+import { DEMO_SHOP_ID, Language, ScannedLedgerRow, ShopProfile, SubscriptionTier, ToastMessage, ToastType, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { usePosStore } from '@/utils/usePosStore';
 import { AuthGate } from '@/components/pos/AuthGate';
+import { RegistrationDetails } from '@/components/pos/ShopRegisterForm';
 import { PosWorkspace } from '@/components/pos/PosWorkspace';
 import { SellWorkspace } from '@/components/pos/SellWorkspace';
 import { CreditLedgerTab } from '@/components/pos/CreditLedgerTab';
@@ -17,11 +19,14 @@ import { CameraScannerModal } from '@/components/pos/CameraScannerModal';
 import { ActiveTab } from '@/components/pos/BottomNav';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { idbGetMeta, idbSetMeta } from '@/db/idbStorage';
-import { createPinRecord } from '@/utils/pinCrypto';
-import { enqueueOutboxEvent, getOrCreateDeviceId } from '@/db/syncEngine';
-import { seedDemoShop } from '@/utils/demoSeed';
+import { getOrCreateDeviceId } from '@/db/syncEngine';
+import { getPinRecordKey, createPinRecord, migrateLegacyPinMetadata } from '@/utils/pinCrypto';
+import { registerShopAccount, signInShop, signOutShop } from '@/services/authClient';
+import { isDemoShop, migrateLegacyDemoShop, seedDemoShop } from '@/utils/demoSeed';
 
 export default function SuqSmartApp() {
+  const router = useRouter();
+  const pathname = usePathname();
   const [hydrated, setHydrated] = useState(false);
   const [lang, setLang] = useState<Language>('am');
   const [shop, setShop] = useState<ShopProfile | null>(null);
@@ -41,7 +46,7 @@ export default function SuqSmartApp() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
-  const store = usePosStore(lang, shop?.id ?? '11111111-1111-4111-8111-111111111111', role, notify);
+  const store = usePosStore(lang, shop?.id ?? DEMO_SHOP_ID, role, notify, isDemoShop(shop));
 
   useEffect(() => {
     Promise.all([
@@ -50,14 +55,20 @@ export default function SuqSmartApp() {
       idbGetMeta<SubscriptionTier>('subscription_tier'),
       idbGetMeta<UserRole>('active_session_role'),
     ])
-      .then(([savedShop, savedLang, savedTier, savedRole]) => {
-        if (savedShop) setShop(savedShop);
+      .then(async ([savedShop, savedLang, savedTier, savedRole]) => {
+        if (savedShop && isDemoShop(savedShop)) {
+          setShop(await migrateLegacyDemoShop(savedShop));
+        } else if (savedShop) {
+          await migrateLegacyPinMetadata(savedShop.id);
+          setShop(savedShop);
+        }
         if (savedLang) setLang(savedLang);
         if (savedTier) setTier(savedTier);
         if (savedRole) setRole(savedRole);
       })
+      .catch(() => notify('Could not load saved shop data', 'error'))
       .finally(() => setHydrated(true));
-  }, []);
+  }, [notify]);
 
   const handleChangeLang = (nextLang: Language) => {
     setLang(nextLang);
@@ -69,32 +80,47 @@ export default function SuqSmartApp() {
     void idbSetMeta('subscription_tier', nextTier);
   };
 
-  const handleUnlock = (unlockedRole: UserRole) => {
-    setRole(unlockedRole);
-    void idbSetMeta('active_session_role', unlockedRole);
-  };
-
   const handleLockScreen = () => {
     setRole(null);
     void idbSetMeta('active_session_role', null);
+    router.push('/lock');
   };
 
-  const handleRegister = async (newShop: ShopProfile, ownerPin: string) => {
-    const [ownerPinRecord, deviceId] = await Promise.all([
-      createPinRecord(ownerPin),
-      getOrCreateDeviceId(),
-    ]);
+  const handleRegister = async (details: RegistrationDetails) => {
+    const { ownerPin, ...registration } = details;
+    const deviceId = await getOrCreateDeviceId();
+    const newShop = await registerShopAccount({ ...registration, ownerPin, deviceId });
+    const ownerPinRecord = await createPinRecord(ownerPin);
     await Promise.all([
       idbSetMeta('shop_profile', newShop),
-      idbSetMeta('owner_pin_record', ownerPinRecord),
+      idbSetMeta(getPinRecordKey(newShop.id, 'owner'), ownerPinRecord),
       idbSetMeta('active_session_role', 'owner'),
-      enqueueOutboxEvent('shops', newShop.id, 'INSERT', { ...newShop, deviceId, tier }),
     ]);
-    await store.reloadFromIdb();
     setShop(newShop);
     setRole('owner');
     notify(t(lang, 'savedSuccess'), 'success');
-    await store.syncNow(false);
+  };
+
+  const handleSignIn = async (identifier: string, password: string) => {
+    const signedInShop = await signInShop(identifier, password);
+    await Promise.all([
+      idbSetMeta('shop_profile', signedInShop),
+      idbSetMeta('active_session_role', 'owner'),
+    ]);
+    setShop(signedInShop);
+    setRole('owner');
+    setTab('sell');
+  };
+
+  const handleSignOut = async () => {
+    if (!shop?.isDemo) await signOutShop();
+    await Promise.all([
+      idbSetMeta('shop_profile', null),
+      idbSetMeta('active_session_role', null),
+    ]);
+    setShop(null);
+    setRole(null);
+    router.replace('/');
   };
 
   const handleLaunchDemo = async () => {
@@ -109,12 +135,16 @@ export default function SuqSmartApp() {
       setRole('owner');
       setTab('sell');
       notify(t(lang, 'demoLoaded'), 'success');
-    } catch {
-      notify(t(lang, 'errorBoundaryTitle'), 'error');
     } finally {
       setDemoLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (hydrated && pathname === '/' && shop && !role) {
+      router.replace('/lock');
+    }
+  }, [hydrated, pathname, role, router, shop]);
 
   if (!hydrated || !store.isLoaded) {
     return (
@@ -127,21 +157,25 @@ export default function SuqSmartApp() {
 
   return (
     <ErrorBoundary lang={lang}>
-      {!shop || !role ? (
+      {pathname === '/' && shop && !role ? (
+        <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50">
+          <Loader2 className="h-7 w-7 animate-spin text-emerald-600" />
+        </div>
+      ) : !shop || !role ? (
         <AuthGate
           lang={lang}
           onChangeLang={handleChangeLang}
-          shop={shop}
           demoLoading={demoLoading}
           onRegister={handleRegister}
+          onSignIn={handleSignIn}
           onLaunchDemo={handleLaunchDemo}
-          onUnlock={handleUnlock}
         />
       ) : (
         <PosWorkspace
           lang={lang}
           onChangeLang={handleChangeLang}
           shopName={shop.shopName}
+          isDemo={isDemoShop(shop)}
           unsynced={store.unsynced}
           isSyncing={store.isSyncing}
           onSyncNow={() => void store.syncNow(false)}
@@ -154,7 +188,7 @@ export default function SuqSmartApp() {
           {tab === 'credit' && <CreditLedgerTab lang={lang} role={role} shopName={shop.shopName} customers={store.customers} onAddCustomer={store.addCustomer} onRecordPayment={store.recordCreditPay} onEditDebt={store.editDebt} onUpdatePhone={store.updateCustomerPhone} onRemoveEntry={store.removeCreditEntry} onDeleteCustomer={store.deleteCustomer} onNotify={notify} />}
           {tab === 'stock' && <StockManagerTab lang={lang} role={role} products={store.products} onAddProduct={store.addProduct} onUpdateProduct={store.updateProduct} onDeleteProduct={store.deleteProduct} onQueueToSell={store.addToCart} onOpenAiScanner={() => setShowAiCamera(true)} />}
           {tab === 'reports' && <ReportsExpensesTab lang={lang} role={role} shopName={shop.shopName} sales={store.sales} expenses={store.expenses} onAddExpense={store.addExpense} onDeleteExpense={store.deleteExpense} onVoidSale={store.voidSale} onNotify={notify} />}
-          {tab === 'profile' && <ProfileSubscriptionTab lang={lang} shop={shop} role={role} activeTier={tier} onSelectTier={handleSelectTier} onLockScreen={handleLockScreen} onNotify={notify} />}
+          {tab === 'profile' && <ProfileSubscriptionTab lang={lang} shop={shop} role={role} activeTier={tier} onSelectTier={handleSelectTier} onLockScreen={handleLockScreen} onSignOut={handleSignOut} onNotify={notify} />}
           {showAiCamera && <CameraScannerModal lang={lang} onRowsExtracted={(rows, usedFallback) => { setScannedRows(rows); setShowAiCamera(false); setShowAi(true); if (usedFallback) notify(t(lang, 'scanOfflineFallback'), 'info'); }} onClose={() => setShowAiCamera(false)} />}
           {showAi && <AiScanReviewModal lang={lang} initialRows={scannedRows} onConfirmImport={(rows) => { store.importScannedRows(rows); setShowAi(false); }} onClose={() => setShowAi(false)} />}
         </PosWorkspace>

@@ -1,3 +1,5 @@
+
+
 export type Language = 'am' | 'om' | 'ti' | 'en';
 export type UserRole = 'owner' | 'helper';
 export type PaymentMethod = 'cash' | 'telebirr' | 'credit';
@@ -5,21 +7,25 @@ export type PaymentProvider = 'telebirr' | 'cbe' | 'mpesa';
 export type SubscriptionTier = 'starter' | 'pro';
 export type ProductUnit = 'pcs' | 'kg' | 'liter' | 'tasa';
 export type ToastType = 'success' | 'error' | 'info';
-
-export interface ToastMessage {
-  id: number;
-  message: string;
-  type: ToastType;
-}
+export type OutboxTableName = 'shops' | 'products' | 'customers' | 'sales' | 'expenses' | 'payment_verifications';
+export const DEMO_SHOP_ID = '11111111-1111-4111-8111-111111111111';
 
 export interface ShopProfile {
   id: string;
   shopName: string;
   ownerName: string;
   ownerPhone: string;
+  ownerEmail?: string;
   subCity: string;
   referralCode: string;
   referredBy?: string;
+  isDemo?: boolean;
+}
+
+export interface ToastMessage {
+  id: number;
+  message: string;
+  type: ToastType;
 }
 
 export interface PinRecord {
@@ -54,7 +60,15 @@ export interface CreditEntry {
   qty: number;
   unitPrice: number;
   total: number;
-  entryType?: 'dubie' | 'bidr';
+  entryType?: 'dubie' | 'bidr' | 'adjustment';
+  createdAt: string;
+}
+
+export interface ExpenseEntry {
+  id: string;
+  shopId: string;
+  label: string;
+  amount: number;
   createdAt: string;
 }
 
@@ -89,22 +103,6 @@ export interface Sale {
   createdAt: string;
   items: SaleItem[];
 }
-
-export interface ExpenseEntry {
-  id: string;
-  shopId?: string;
-  label: string;
-  amount: number;
-  createdAt: string;
-}
-
-export type OutboxTableName =
-  | 'shops'
-  | 'products'
-  | 'customers'
-  | 'sales'
-  | 'expenses'
-  | 'payment_verifications';
 
 export interface OutboxEvent {
   id: string;

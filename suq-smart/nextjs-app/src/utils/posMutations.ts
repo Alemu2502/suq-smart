@@ -17,6 +17,13 @@ export const PAID_LABEL: Record<Language, string> = {
   en: 'Partial Payment Paid',
 };
 
+const BALANCE_ADJUSTMENT_LABEL: Record<Language, string> = {
+  am: 'የቀሪ ሂሳብ ማስተካከያ',
+  om: 'Sirreeffama Idaʼama Liqii',
+  ti: 'ምትዕርራይ ዝተረፈ ሒሳብ',
+  en: 'Balance Adjustment',
+};
+
 export function upsertCustomerDebt(
   customers: Customer[],
   shopId: string,
@@ -114,17 +121,29 @@ export function applyPaymentToCustomers(
 export function adjustCustomerBalance(
   customers: Customer[],
   id: string,
-  newTotal: number
+  newTotal: number,
+  lang: Language
 ): { next: Customer[]; changed?: Customer } {
   const cleanNew = Math.max(0, roundMoney(newTotal));
   const nowIso = new Date().toISOString();
   let changed: Customer | undefined;
   const next = customers.map((c) => {
     if (c.id !== id) return c;
-    if (subMoney(cleanNew, c.totalDebt) === 0) return c;
+    const delta = subMoney(cleanNew, c.totalDebt);
+    if (delta === 0) return c;
+    const adjustment: CreditEntry = {
+      id: makeUuid(),
+      itemName: BALANCE_ADJUSTMENT_LABEL[lang],
+      qty: 1,
+      unitPrice: delta,
+      total: delta,
+      entryType: 'adjustment',
+      createdAt: nowIso,
+    };
     changed = {
       ...c,
       totalDebt: cleanNew,
+      entries: [adjustment, ...(c.entries ?? [])],
       updatedAt: nowIso,
     };
     return changed;

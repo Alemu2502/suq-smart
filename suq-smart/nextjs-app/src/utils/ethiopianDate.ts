@@ -14,6 +14,16 @@ const PERIODS: Record<Language, [string, string, string, string]> = {
   en: ['Night', 'Morning', 'Day', 'Evening'],
 };
 
+export function addisDateKey(input: string | Date): string {
+  const date = input instanceof Date ? input : new Date(input);
+  if (!Number.isFinite(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Addis_Ababa', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 function formatEtClock(eatDate: Date, lang: Language): string {
   const h24 = eatDate.getUTCHours();
   const min = String(eatDate.getUTCMinutes()).padStart(2, '0');

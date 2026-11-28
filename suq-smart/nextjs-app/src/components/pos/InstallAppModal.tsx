@@ -15,11 +15,11 @@ interface InstallAppModalProps {
   lang: Language;
 }
 
-const MODAL_COPY: Record<Language, { notNowBtn: string; storageError: string }> = {
-  am: { notNowBtn: 'ይቅር', storageError: 'ምርጫዎን ማስቀመጥ አልተቻለም።' },
-  om: { notNowBtn: 'Booda', storageError: 'Filannoo keessan olkaaʼuun hin dandaʼamne.' },
-  ti: { notNowBtn: 'ይቕረ', storageError: 'ምርጫኹም ክዕቀብ ኣይከኣለን።' },
-  en: { notNowBtn: 'Not Now', storageError: 'Could not save your preference.' },
+const MODAL_COPY: Record<Language, { notNowBtn: string; storageError: string; installError: string; browserStep1: string; browserStep2: string }> = {
+  am: { notNowBtn: 'Not Now / ይቅር', storageError: 'ምርጫዎን ማስቀመጥ አልተቻለም።', installError: 'አፕሊኬሽኑን መጫን አልተቻለም። ከታች ያለውን መመሪያ ይከተሉ።', browserStep1: 'የአሳሹን ሜኑ ይክፈቱ።', browserStep2: 'Install app ወይም Add to Home Screen ይምረጡ።' },
+  om: { notNowBtn: 'Booda', storageError: 'Filannoo keessan olkaaʼuun hin dandaʼamne.', installError: 'Appii feʼuun hin dandaʼamne. Qajeelfama armaan gadii hordofaa.', browserStep1: 'Menuu browser banuu.', browserStep2: 'Install app ykn Add to Home Screen filadhu.' },
+  ti: { notNowBtn: 'ይቕረ', storageError: 'ምርጫኹም ክዕቀብ ኣይከኣለን።', installError: 'ኣፕ ምጽዓን ኣይተኻእለን። እቲ ኣብ ታሕቲ ዘሎ መምርሒ ተኸተሉ።', browserStep1: 'ናይ browser ሜኑ ክፈቱ።', browserStep2: 'Install app ወይ Add to Home Screen ምረጹ።' },
+  en: { notNowBtn: 'Not Now / ይቅር', storageError: 'Could not save your preference.', installError: 'The app could not be installed. Follow the guide below.', browserStep1: 'Open your browser menu.', browserStep2: 'Choose Install app or Add to Home Screen.' },
 };
 
 const subscribeStandalone = (callback: () => void) => {
@@ -51,6 +51,8 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(true);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [installError, setInstallError] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
   const copy = MODAL_COPY[lang];
 
   useEffect(() => {
@@ -87,10 +89,20 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
   };
 
   const handleInstallClick = async () => {
-    if (!deferredPrompt) return;
-    await deferredPrompt.prompt();
-    const choice = await deferredPrompt.userChoice;
-    if (choice.outcome === 'accepted') {
+    setInstallError(null);
+    if (!deferredPrompt) {
+      setGuideOpen(true);
+      return;
+    }
+
+    try {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome !== 'accepted') {
+        setDeferredPrompt(null);
+        setGuideOpen(true);
+        return;
+      }
       try {
         await idbSetMeta('pwa_dismissed', true);
         setDeferredPrompt(null);
@@ -98,13 +110,14 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
       } catch {
         setStorageError(copy.storageError);
       }
-    } else {
+    } catch {
       setDeferredPrompt(null);
+      setGuideOpen(true);
+      setInstallError(copy.installError);
     }
   };
 
   if (isStandalone || dismissed) return null;
-  if (!deferredPrompt && !isIos) return null;
 
   return (
     <div
@@ -122,7 +135,7 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
         </div>
       </div>
 
-      {isIos && !deferredPrompt && (
+      {isIos && guideOpen && (
         <div className="space-y-1.5 rounded-xl bg-white/5 p-2.5 text-[11px] text-slate-200 border border-white/10">
           <div className="flex items-center gap-2 font-medium">
             <Share2 className="h-3.5 w-3.5 text-sky-400 shrink-0" />
@@ -134,7 +147,14 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
           </div>
         </div>
       )}
+      {!isIos && !deferredPrompt && guideOpen && (
+        <div className="space-y-1.5 rounded-xl bg-white/5 p-2.5 text-[11px] text-slate-200 border border-white/10">
+          <div className="flex items-center gap-2 font-medium"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-700 text-[10px] font-extrabold">1</span><span>{copy.browserStep1}</span></div>
+          <div className="flex items-center gap-2 font-medium"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-[10px] font-extrabold">2</span><span>{copy.browserStep2}</span></div>
+        </div>
+      )}
       {storageError && <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-xs font-bold text-rose-200">{storageError}</p>}
+      {installError && <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-xs font-bold text-rose-200">{installError}</p>}
 
       <div className="flex items-center gap-2">
         <button
@@ -144,16 +164,14 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
         >
           {copy.notNowBtn}
         </button>
-        {deferredPrompt && (
-          <button
-            type="button"
-            onClick={() => void handleInstallClick()}
-            className="flex flex-1 min-h-[50px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-extrabold text-white shadow hover:bg-emerald-500 active:scale-95"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Install App / ወደ ስልክ ጫን</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => void handleInstallClick()}
+          className="flex flex-1 min-h-[50px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-extrabold text-white shadow hover:bg-emerald-500 active:scale-95"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>Install App / ወደ ስልክ ጫን</span>
+        </button>
       </div>
     </div>
   );

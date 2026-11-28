@@ -69,8 +69,9 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
   const intl = toIntlPhone(c.phone);
   const split = calcCustomerSplit(c);
   const displayDebt = scope === 'dubie' ? split.remDubie : scope === 'bidr' ? split.remBidr : c.totalDebt;
-  const entries = (c.entries ?? []).filter((e) => e.total > 0 && (scope === 'all' || (e.entryType ?? 'dubie') === scope));
-  const payments = (c.entries ?? []).filter((e) => e.total < 0);
+  const entries = (c.entries ?? []).filter((e) => e.total > 0 && e.entryType !== 'adjustment' && (scope === 'all' || (e.entryType ?? 'dubie') === scope));
+  const payments = (c.entries ?? []).filter((e) => e.total < 0 && e.entryType !== 'adjustment');
+  const adjustments = (c.entries ?? []).filter((e) => e.entryType === 'adjustment');
 
   const tags = TAG_LABELS[lang];
   const badgeText = scope === 'dubie' ? tags.dubie : scope === 'bidr' ? tags.bidr : split.remDubie > 0 && split.remBidr > 0 ? tags.both : split.remBidr > 0 ? tags.bidr : tags.dubie;
@@ -135,7 +136,7 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
         </div>
       </div>
 
-      <DebtorItemsList lang={lang} role={role} customerId={c.id} entries={entries} payments={payments} totalDebt={displayDebt} onRemoveEntry={onRemoveEntry} />
+      <DebtorItemsList lang={lang} role={role} customerId={c.id} entries={entries} payments={payments} adjustments={adjustments} totalDebt={displayDebt} onRemoveEntry={onRemoveEntry} />
 
       {(mode === 'pay' || mode === 'edit' || mode === 'phone') && (
         <div className="space-y-1">

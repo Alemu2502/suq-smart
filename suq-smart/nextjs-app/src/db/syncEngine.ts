@@ -1,4 +1,4 @@
-import { OutboxEvent, OutboxTableName } from '@/types/pos';
+import { DEMO_SHOP_ID, OutboxEvent, OutboxTableName } from '@/types/pos';
 import { idbGetAll, idbGetMeta, idbPut, idbReplaceAll, idbSetMeta } from './idbStorage';
 
 let activeFlush: Promise<{ pushed: number; skipped: number }> | null = null;
@@ -47,14 +47,25 @@ export async function enqueueOutboxEvent(
   return event;
 }
 
-export async function getUnsyncedCount(): Promise<number> {
+function belongsToShop(event: OutboxEvent, shopId: string): boolean {
+  try {
+    const payload = JSON.parse(event.payloadJson) as { id?: unknown; shopId?: unknown };
+    return payload.shopId === shopId || (event.tableName === 'shops' && payload.id === shopId);
+  } catch {
+    return false;
+  }
+}
+
+export async function getUnsyncedCountForShop(shopId: string): Promise<number> {
   const all = await readOutbox();
-  return all.filter((item) => item.synced === 0).length;
+  return all.filter((event) => event.synced === 0 && belongsToShop(event, shopId)).length;
 }
 
 export async function flushOutboxBatch(
+  shopId: string,
   apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || ''
 ): Promise<{ pushed: number; skipped: number }> {
+  if (shopId === DEMO_SHOP_ID) return { pushed: 0, skipped: 0 };
   if (!apiBaseUrl || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return { pushed: 0, skipped: 0 };
   }
@@ -62,12 +73,13 @@ export async function flushOutboxBatch(
 
   activeFlush = (async () => {
     const all = await readOutbox();
-    const pending = all.filter((item) => item.synced === 0).slice(0, 50);
+    const pending = all
+      .filter((item) => item.synced === 0 && belongsToShop(item, shopId))
+      .slice(0, 50);
     if (pending.length === 0) return { pushed: 0, skipped: 0 };
 
     const deviceId = await getOrCreateDeviceId();
-    const base = apiBaseUrl.replace(/\/+$/, '');
-    const response = await fetch(`${base}/api/sync/push`, {
+    const response = await fetch('/api/backend/sync/push', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

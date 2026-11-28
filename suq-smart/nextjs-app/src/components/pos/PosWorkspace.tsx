@@ -12,6 +12,7 @@ interface Props {
   lang: Language;
   onChangeLang: (lang: Language) => void;
   shopName: string;
+  isDemo?: boolean;
   unsynced: number;
   isSyncing?: boolean;
   onSyncNow?: () => void;
@@ -31,7 +32,7 @@ const subNet = (cb: () => void) => {
 const ONLINE_LABEL: Record<Language, string> = { am: 'ኢንተርኔት አለ', om: 'Intarneetiin Jira', ti: 'ኢንተርነት ኣሎ', en: 'Online' };
 
 export function PosWorkspace({
-  lang, onChangeLang, shopName, unsynced, isSyncing = false, onSyncNow,
+  lang, onChangeLang, shopName, isDemo = false, unsynced, isSyncing = false, onSyncNow,
   toast, tab, basketCount, onSelectTab, children,
 }: Props) {
   const isOnline = useSyncExternalStore(subNet, () => navigator.onLine, () => true);
@@ -45,6 +46,11 @@ export function PosWorkspace({
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-slate-100 touch-manipulation">
       <div className="mx-auto flex w-full max-w-md md:max-w-7xl min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-2.5 md:px-6 md:py-3.5 gap-2.5">
+        {isDemo && (
+          <div role="status" className="shrink-0 rounded-xl border border-amber-300 bg-amber-100 px-3 py-2 text-center text-[11px] font-extrabold leading-5 text-amber-950">
+            Live Demo Mode — Owner PIN: 1234 | Staff PIN: 0000
+          </div>
+        )}
         <header className="shrink-0 rounded-2xl bg-emerald-700 px-3.5 py-2.5 md:px-5 md:py-3 text-white shadow-sm flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-0.5">
             <h1 className="text-sm md:text-base font-extrabold truncate">{formatDisplayName(shopName, lang)}</h1>

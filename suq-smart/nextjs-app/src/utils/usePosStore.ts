@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  CreditEntry, Customer, ExpenseEntry, Language, OutboxTableName,
+  CreditEntry, Customer, DEMO_SHOP_ID, ExpenseEntry, Language, OutboxTableName,
   PaymentMethod, Product, Sale, ScannedLedgerRow, ToastType, UserRole,
 } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
-import { idbGetAll, idbReplaceAll } from '@/db/idbStorage';
-import { enqueueOutboxEvent, flushOutboxBatch, getUnsyncedCount, makeUuid } from '@/db/syncEngine';
+import { idbGetAll, idbReplaceShopRows } from '@/db/idbStorage';
+import { enqueueOutboxEvent, flushOutboxBatch, getUnsyncedCountForShop, makeUuid } from '@/db/syncEngine';
 import { clampQty, mulMoney, roundMoney, subMoney } from '@/utils/money';
 import {
   adjustCustomerBalance, applyPaymentToCustomers, buildScannedProducts, CHANNEL_TAG,
@@ -27,7 +27,8 @@ export function usePosStore(
   lang: Language,
   shopId: string,
   role: UserRole | null,
-  notify: (msg: string, type?: ToastType) => void
+  notify: (msg: string, type?: ToastType) => void,
+  isDemo = false
 ) {
   const [products, setProducts] = useState<Product[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -36,31 +37,35 @@ export function usePosStore(
   const [cart, setCart] = useState<CartLine[]>([]);
   const [unsynced, setUnsynced] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [loadedShopId, setLoadedShopId] = useState<string | null>(null);
+  const isLoaded = loadedShopId === shopId;
   const loadTokenRef = useRef(0);
 
   const refreshUnsynced = useCallback(async () => {
-    setUnsynced(await getUnsyncedCount().catch(() => 0));
-  }, []);
+    setUnsynced(isDemo ? 0 : await getUnsyncedCountForShop(shopId));
+  }, [isDemo, shopId]);
 
   const reloadFromIdb = useCallback(async () => {
     const token = ++loadTokenRef.current;
     const [p, c, s, e, count] = await Promise.all([
       idbGetAll<Product>('products'), idbGetAll<Customer>('customers'),
-      idbGetAll<Sale>('sales'), idbGetAll<ExpenseEntry>('expenses'), getUnsyncedCount(),
+      idbGetAll<Sale>('sales'), idbGetAll<ExpenseEntry>('expenses'), getUnsyncedCountForShop(shopId),
     ]);
     if (token !== loadTokenRef.current) return;
-    setProducts(p); setCustomers(c); setSales(s); setExpenses(e);
-    setUnsynced(count); setCart([]); setIsLoaded(true);
-  }, []);
+    setProducts(p.filter((item) => item.shopId === shopId));
+    setCustomers(c.filter((item) => item.shopId === shopId));
+    setSales(s.filter((item) => item.shopId === shopId));
+    setExpenses(e.filter((item) => item.shopId === shopId));
+    setUnsynced(isDemo ? 0 : count); setCart([]); setLoadedShopId(shopId);
+  }, [isDemo, shopId]);
 
   useEffect(() => { void reloadFromIdb(); }, [reloadFromIdb]);
 
   const syncNow = useCallback(async (silent = false) => {
-    if (!process.env.NEXT_PUBLIC_API_URL) return;
+    if (isDemo || shopId === DEMO_SHOP_ID || !process.env.NEXT_PUBLIC_API_URL) return;
     setIsSyncing(true);
     try {
-      const res = await flushOutboxBatch();
+      const res = await flushOutboxBatch(shopId);
       await refreshUnsynced();
       if (!silent && res.pushed > 0) notify(t(lang, 'syncSuccess'), 'success');
     } catch {
@@ -68,7 +73,7 @@ export function usePosStore(
     } finally {
       setIsSyncing(false);
     }
-  }, [lang, notify, refreshUnsynced]);
+  }, [isDemo, lang, notify, refreshUnsynced, shopId]);
 
   useEffect(() => {
     const onOnline = () => { void syncNow(true); };
@@ -78,13 +83,14 @@ export function usePosStore(
 
   const queueOutbox = useCallback(
     async (table: OutboxTableName, id: string, op: 'INSERT' | 'UPDATE', payload: Record<string, unknown>) => {
+      if (isDemo || shopId === DEMO_SHOP_ID) return;
       await enqueueOutboxEvent(table, id, op, payload);
       await refreshUnsynced();
     },
-    [refreshUnsynced]
+    [isDemo, refreshUnsynced, shopId]
   );
 
-  const setAndSave = <T extends { id: string }>(
+  const setAndSave = <T extends { id: string; shopId: string }>(
     storeName: 'products' | 'customers' | 'sales' | 'expenses',
     setter: React.Dispatch<React.SetStateAction<T[]>>,
     updater: (prev: T[]) => T[]
@@ -92,7 +98,7 @@ export function usePosStore(
     if (!isLoaded) return;
     setter((prev) => {
       const next = updater(prev);
-      void idbReplaceAll(storeName, next);
+      void idbReplaceShopRows(storeName, shopId, next);
       return next;
     });
   };
@@ -197,7 +203,7 @@ export function usePosStore(
   };
 
   const editDebt = (id: string, newTotal: number) => {
-    const res = adjustCustomerBalance(customers, id, newTotal);
+    const res = adjustCustomerBalance(customers, id, newTotal, lang);
     if (!res.changed) return;
     setAndSave('customers', setCustomers, () => res.next);
     void queueOutbox('customers', id, 'UPDATE', { ...res.changed });

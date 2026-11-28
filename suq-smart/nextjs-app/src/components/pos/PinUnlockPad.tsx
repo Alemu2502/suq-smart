@@ -1,16 +1,19 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Lock, Delete, ShieldCheck, UserCheck, KeyRound } from 'lucide-react';
+import { Delete, KeyRound, Lock, ShieldCheck, UserCheck } from 'lucide-react';
 import { Language, PinRecord, ShopProfile, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { formatDisplayName } from '@/utils/ethiopicScript';
-import { sanitizeEtPhone } from '@/utils/phoneEt';
 import { idbGetMeta, idbSetMeta } from '@/db/idbStorage';
+import { resetOwnerPin } from '@/services/authClient';
+import { AUTH_COPY } from './authCopy';
 import {
   clearPinLockState,
   createPinRecord,
+  getPinLockKey,
   getPinLockState,
+  getPinRecordKey,
   MAX_PIN_ATTEMPTS,
   recordFailedPinAttempt,
   verifyPin,
@@ -23,45 +26,38 @@ interface PinUnlockPadProps {
 }
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0'];
-const LOCK_KEY = 'pin_unlock_lock';
 const MISSING_PIN: Record<Language, { owner: string; helper: string }> = {
-  am: { owner: 'የPIN ቁጥር አልተዘጋጀም። «PIN ረስተዋል?» በመጫን ያዘጋጁ።', helper: 'የረዳት PIN አልተዘጋጀም። ባለቤቱ እንዲያዘጋጅ ይጠይቁ።' },
-  om: { owner: 'PIN hin qophoofne. “PIN Irraanfattee?” filadhu.', helper: 'PIN gargaaraa hin qophoofne. Abbaa suuqii gaafadhu.' },
-  ti: { owner: 'PIN ኣይተዳለወን። «PIN ረሲዕካ?» ብምጥዋቕ ኣዳልዉ።', helper: 'PIN ሓጋዚ ኣይተዳለወን። ዋና ከዳልዎ ሕተቱ።' },
-  en: { owner: 'No PIN is set. Use “Forgot PIN?” to create one.', helper: 'No helper PIN is set. Ask the owner to create one.' },
-};
-
-const RECOVERY_COPY: Record<Language, { forgot: string; phonePh: string; newPinPh: string; resetBtn: string; badPhone: string; badPin: string; done: string }> = {
-  am: { forgot: 'PIN ረስተዋል?', phonePh: 'የተመዘገበ የባለቤት ስልክ ያስገቡ', newPinPh: 'አዲስ ባለ 4 አሃዝ PIN', resetBtn: 'PIN ቀይር', badPhone: 'የተመዘገበው ስልክ ትክክል አይደለም', badPin: 'ባለ 4 አሃዝ ቁጥር ያስገቡ', done: 'PIN ተቀይሯል — አሁን ይግቡ' },
-  om: { forgot: 'PIN Irraanfattee?', phonePh: 'Bilbila abbaa galmaaʼe galchi', newPinPh: 'PIN haaraa dijiitii 4', resetBtn: 'PIN Haaromsi', badPhone: 'Lakkoofsi bilbilaa sirrii miti', badPin: 'Dijiitii 4 galchi', done: 'PIN haaromfameera' },
-  ti: { forgot: 'PIN ረሲዕካ?', phonePh: 'ዝተመዝገበ ስልኪ ዋና ኣእቱ', newPinPh: 'ሓድሽ 4 ኣሃዝ PIN', resetBtn: 'PIN ቀይር', badPhone: 'ዝተመዝገበ ስልኪ ጌጋ ኣሎ', badPin: '4 ኣሃዝ ቁጽሪ ኣእቱ', done: 'PIN ተቐይሩ — ሕጂ እቶ' },
-  en: { forgot: 'Forgot PIN?', phonePh: 'Enter registered owner phone', newPinPh: 'New 4-digit Owner PIN', resetBtn: 'Reset PIN', badPhone: 'Phone does not match registered owner phone', badPin: 'Enter a valid 4-digit PIN', done: 'PIN updated — unlock now' },
+  am: { owner: 'የባለቤት PIN አልተዘጋጀም። “PIN ረስተዋል?” ይጠቀሙ።', helper: 'የካሳሽ PIN አልተዘጋጀም። ባለቤቱን ያነጋግሩ።' },
+  om: { owner: 'PIN abbaa hin qophoofne. “PIN Irraanfattee?” fayyadami.', helper: 'PIN kaashierii hin qophoofne. Abbaa suuqii qunnami.' },
+  ti: { owner: 'PIN ዋና ኣይተዳለወን። “PIN ረሲዕካ?” ተጠቐም።', helper: 'PIN ካሳሺር ኣይተዳለወን። ንዋና ዱኳን ሕተት።' },
+  en: { owner: 'No Owner PIN is set. Use “Forgot PIN?” to reset it.', helper: 'No cashier PIN is set. Please ask the shop owner.' },
 };
 
 export function PinUnlockPad({ lang, shop, onUnlock }: PinUnlockPadProps) {
+  const c = AUTH_COPY[lang];
   const [role, setRole] = useState<UserRole>('owner');
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [recovering, setRecovering] = useState(false);
-  const [recPhone, setRecPhone] = useState('');
-  const [recPin, setRecPin] = useState('');
-
-  const rec = RECOVERY_COPY[lang];
+  const [recovery, setRecovery] = useState<'owner' | 'staff' | null>(null);
+  const [accountPassword, setAccountPassword] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [resetting, setResetting] = useState(false);
+  const lockKey = getPinLockKey(shop.id, 'unlock');
 
   useEffect(() => {
-    void getPinLockState(LOCK_KEY).then((state) => {
+    void getPinLockState(lockKey).then((state) => {
       const activeLock = state.lockUntil > 0;
       setIsLocked(activeLock);
       if (activeLock) setError(t(lang, 'lockedOut'));
     });
-  }, [lang]);
+  }, [lang, lockKey]);
 
   const handleDigit = async (digit: string) => {
     if (verifying) return;
-    const lockState = await getPinLockState(LOCK_KEY);
+    const lockState = await getPinLockState(lockKey);
     if (lockState.lockUntil > 0) {
       setIsLocked(true);
       setError(t(lang, 'lockedOut'));
@@ -76,22 +72,20 @@ export function PinUnlockPad({ lang, shop, onUnlock }: PinUnlockPadProps) {
     if (next.length === 4) {
       setVerifying(true);
       try {
-        const metaKey = role === 'owner' ? 'owner_pin_record' : 'helper_pin_record';
-        const record = await idbGetMeta<PinRecord>(metaKey);
+        const record = await idbGetMeta<PinRecord>(getPinRecordKey(shop.id, role));
         if (!record) {
           setPin('');
           setError(MISSING_PIN[lang][role]);
           return;
         }
 
-        const valid = await verifyPin(next, record.salt, record.hash);
-        if (valid) {
-          await clearPinLockState(LOCK_KEY);
+        if (await verifyPin(next, record.salt, record.hash)) {
+          await clearPinLockState(lockKey);
           setIsLocked(false);
           setPin('');
           onUnlock(role);
         } else {
-          const updatedLock = await recordFailedPinAttempt(LOCK_KEY);
+          const updatedLock = await recordFailedPinAttempt(lockKey);
           setPin('');
           const lockedNow = updatedLock.lockUntil > 0;
           setIsLocked(lockedNow);
@@ -110,44 +104,72 @@ export function PinUnlockPad({ lang, shop, onUnlock }: PinUnlockPadProps) {
 
   const handleReset = async () => {
     setError(null);
-    if (!shop.ownerPhone || sanitizeEtPhone(recPhone) !== sanitizeEtPhone(shop.ownerPhone)) { setError(rec.badPhone); return; }
-    if (!/^\d{4}$/.test(recPin)) { setError(rec.badPin); return; }
-    const nextRecord = await createPinRecord(recPin);
-    await Promise.all([
-      idbSetMeta('owner_pin_record', nextRecord),
-      clearPinLockState(LOCK_KEY),
-    ]);
-    setIsLocked(false);
-    setRecovering(false);
-    setRecPhone('');
-    setRecPin('');
-    setStatusMsg(rec.done);
+    if (shop.isDemo) {
+      setStatusMsg(c.resetDisabled);
+      return;
+    }
+    if (!accountPassword || !/^\d{4}$/.test(newPin)) {
+      setError(c.required);
+      return;
+    }
+
+    setResetting(true);
+    try {
+      await resetOwnerPin(shop.id, accountPassword, newPin);
+      const nextRecord = await createPinRecord(newPin);
+      await Promise.all([
+        idbSetMeta(getPinRecordKey(shop.id, 'owner'), nextRecord),
+        clearPinLockState(lockKey),
+      ]);
+      setIsLocked(false);
+      setRecovery(null);
+      setAccountPassword('');
+      setNewPin('');
+      setStatusMsg(c.pinUpdated);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : c.invalidCredentials);
+    } finally {
+      setResetting(false);
+    }
   };
 
   return (
-    <div className="space-y-4 rounded-3xl bg-white p-5 text-slate-900 shadow-2xl">
+    <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl">
       <div className="text-center">
-        <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">{shop.subCity}</p>
-        <h2 className="text-lg font-extrabold truncate">{formatDisplayName(shop.shopName, lang)}</h2>
+        <p className="truncate text-xs font-bold uppercase tracking-wider text-emerald-700">{shop.subCity}</p>
+        <h2 className="truncate text-lg font-extrabold">{formatDisplayName(shop.shopName, lang)}</h2>
       </div>
 
       <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
-        <button type="button" onClick={() => { setRole('owner'); setPin(''); setError(null); setRecovering(false); }} className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold ${role === 'owner' ? 'bg-emerald-600 text-white shadow' : 'text-slate-600'}`}>
+        <button type="button" onClick={() => { setRole('owner'); setPin(''); setError(null); setRecovery(null); }} className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold ${role === 'owner' ? 'bg-emerald-600 text-white shadow' : 'text-slate-600'}`}>
           <ShieldCheck className="h-4 w-4" /> {t(lang, 'owner')}
         </button>
-        <button type="button" onClick={() => { setRole('helper'); setPin(''); setError(null); setRecovering(false); }} className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold ${role === 'helper' ? 'bg-sky-600 text-white shadow' : 'text-slate-600'}`}>
+        <button type="button" onClick={() => { setRole('helper'); setPin(''); setError(null); setRecovery(null); }} className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold ${role === 'helper' ? 'bg-sky-600 text-white shadow' : 'text-slate-600'}`}>
           <UserCheck className="h-4 w-4" /> {t(lang, 'helper')}
         </button>
       </div>
 
-      {recovering ? (
-        <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3 border border-slate-200">
-          <input type="tel" maxLength={13} placeholder={rec.phonePh} value={recPhone} onChange={(e) => { setError(null); setRecPhone(sanitizeEtPhone(e.target.value)); }} className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold" />
-          <input type="password" inputMode="numeric" maxLength={4} placeholder={rec.newPinPh} value={recPin} onChange={(e) => { setError(null); setRecPin(e.target.value.replace(/\D/g, '')); }} className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-sm font-extrabold tracking-widest" />
-          {error && <p className="text-xs font-bold text-rose-600">{error}</p>}
+      {recovery === 'staff' ? (
+        <div role="dialog" aria-modal="true" className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50 p-4">
+          <p className="text-sm font-bold text-sky-950">{c.staffRecovery}</p>
+          <button type="button" onClick={() => setRecovery(null)} className="min-h-[40px] w-full rounded-xl bg-sky-700 px-3 py-2 text-xs font-extrabold text-white">{c.close}</button>
+        </div>
+      ) : recovery === 'owner' ? (
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+          <p className="text-xs font-semibold text-slate-700">{shop.isDemo ? c.resetDisabled : c.ownerRecovery}</p>
+          {!shop.isDemo && (
+            <>
+              <input type="password" autoComplete="current-password" placeholder={c.passwordVerify} value={accountPassword} onChange={(event) => { setError(null); setAccountPassword(event.target.value); }} className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs" />
+              <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} placeholder={c.newPin} value={newPin} onChange={(event) => { setError(null); setNewPin(event.target.value.replace(/\D/g, '')); }} className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-sm font-extrabold tracking-widest" />
+            </>
+          )}
+          {error && <p role="alert" className="text-xs font-bold text-rose-600">{error}</p>}
+          {statusMsg && <p role="status" className="text-xs font-bold text-emerald-700">{statusMsg}</p>}
           <div className="flex gap-2">
-            <button type="button" onClick={() => { setRecovering(false); setError(null); }} className="flex-1 min-h-[40px] rounded-xl bg-white py-2 text-xs font-bold text-slate-600 border border-slate-200">✕</button>
-            <button type="button" onClick={() => void handleReset()} className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 py-2 text-xs font-extrabold text-white">{rec.resetBtn}</button>
+            <button type="button" onClick={() => { setRecovery(null); setError(null); }} className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600">{c.close}</button>
+            <button type="button" disabled={resetting || shop.isDemo} onClick={() => void handleReset()} className="min-h-[40px] flex-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50">
+              {resetting ? '…' : c.resetPin}
+            </button>
           </div>
         </div>
       ) : (
@@ -155,44 +177,40 @@ export function PinUnlockPad({ lang, shop, onUnlock }: PinUnlockPadProps) {
           <div className="flex flex-col items-center gap-2 py-1">
             <span className="flex items-center gap-1 text-xs text-slate-500"><Lock className="h-3.5 w-3.5" /> {t(lang, 'enterPin')}</span>
             <div className="flex gap-3">
-              {[0, 1, 2, 3].map((idx) => (
-                <div key={idx} className={`h-4 w-4 rounded-full border-2 transition ${pin.length > idx ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300 bg-slate-100'}`} />
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} className={`h-4 w-4 rounded-full border-2 transition ${pin.length > index ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300 bg-slate-100'}`} />
               ))}
             </div>
-            {error && <p className="text-xs font-bold text-rose-600 text-center">{error}</p>}
-            {statusMsg && <p className="text-xs font-bold text-emerald-600 text-center">{statusMsg}</p>}
+            {error && <p role="alert" className="text-center text-xs font-bold text-rose-600">{error}</p>}
+            {statusMsg && <p role="status" className="text-center text-xs font-bold text-emerald-700">{statusMsg}</p>}
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            {KEYS.map((k, i) => (
+            {KEYS.map((key, index) => (
               <button
-                key={i}
+                key={index}
                 type="button"
-                disabled={k === '' || isLocked || verifying}
-                onClick={() => void handleDigit(k)}
-                className={`flex min-h-[52px] items-center justify-center rounded-2xl text-lg font-extrabold transition active:scale-95 ${k === '' ? 'invisible' : 'bg-slate-100 text-slate-900 hover:bg-slate-200 disabled:opacity-40'}`}
+                disabled={!key || isLocked || verifying}
+                onClick={() => void handleDigit(key)}
+                className={`flex min-h-[52px] items-center justify-center rounded-2xl text-lg font-extrabold transition active:scale-95 ${!key ? 'invisible' : 'bg-slate-100 text-slate-900 hover:bg-slate-200 disabled:opacity-40'}`}
               >
-                {k}
+                {key}
               </button>
             ))}
-            <button
-              type="button"
-              disabled={isLocked || verifying || pin.length === 0}
-              onClick={() => { setPin((p) => p.slice(0, -1)); setError(null); }}
-              aria-label="Delete digit"
-              className="flex min-h-[52px] items-center justify-center rounded-2xl bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40"
-            >
+            <button type="button" disabled={isLocked || verifying || pin.length === 0} onClick={() => { setPin((value) => value.slice(0, -1)); setError(null); }} aria-label="Delete digit" className="flex min-h-[52px] items-center justify-center rounded-2xl bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40">
               <Delete className="h-5 w-5" />
             </button>
           </div>
 
-          {role === 'owner' && (
-            <div className="text-center pt-1">
-              <button type="button" onClick={() => { setRecovering(true); setError(null); }} className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline">
-                <KeyRound className="h-3.5 w-3.5" /> {rec.forgot}
-              </button>
-            </div>
-          )}
+          <div className="space-y-2 pt-1 text-center">
+            <button
+              type="button"
+              onClick={() => { setRecovery(role === 'owner' ? 'owner' : 'staff'); setError(null); setStatusMsg(null); }}
+              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
+            >
+              <KeyRound className="h-3.5 w-3.5" /> {lang === 'am' ? 'PIN ረስተዋል?' : lang === 'om' ? 'PIN Irraanfattee?' : lang === 'ti' ? 'PIN ረሲዕካ?' : 'Forgot PIN?'}
+            </button>
+          </div>
         </>
       )}
     </div>
