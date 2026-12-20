@@ -172,7 +172,6 @@ npm run typecheck
 npm run build
 npm run dev                      # Starts local app on http://localhost:3000
 
----
 
 ## 7. Production Deployment
 
@@ -187,8 +186,8 @@ npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put AI_SCAN_API_KEY
 npm run deploy
 
----
 
 ## 8. License
 
 Proprietary — Developed for Ethiopian Retail Digitalization. All rights reserved.
+
