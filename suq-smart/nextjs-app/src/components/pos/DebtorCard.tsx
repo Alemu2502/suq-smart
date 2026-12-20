@@ -36,7 +36,7 @@ const TAG_LABELS: Record<Language, { dubie: string; bidr: string; both: string }
   am: { dubie: 'ዱቤ', bidr: 'ብድር', both: 'ዱቤ + ብድር' },
   om: { dubie: 'Liqii Meeshaa', bidr: 'Liqii Maallaqaa', both: 'Meeshaa + Maallaqa' },
   ti: { dubie: 'ልቃሕ ኣቕሓ', bidr: 'ልቃሕ ገንዘብ', both: 'ኣቕሓ + ገንዘብ' },
-  en: { dubie: 'Goods Credit', bidr: 'Loan (Bidr)', both: 'Credit + Loan' },
+  en: { dubie: 'Goods Credit', bidr: 'Loan', both: 'Credit + Loan' },
 };
 
 const TG_COPIED: Record<Language, string> = {
@@ -53,11 +53,11 @@ const PAID_LABEL: Record<Language, string> = {
   en: 'Paid',
 };
 
-const MODE_HINT: Record<Language, { pay: string; edit: string; badPay: string }> = {
-  am: { pay: 'ከፈለ — ከቀሪ ዕዳ ይቀነሳል', edit: 'አስተካክል — አዲስ ጠቅላላ ዕዳ', badPay: 'ከ0 በላይ የክፍያ መጠን ያስገቡ' },
-  om: { pay: 'Kaffalame — liqii irraa hirʼata', edit: 'Sirreessi — idaʼama haaraa', badPay: 'Hamma kaffaltii 0 ol galchi' },
-  ti: { pay: 'ከፊሉ — ካብ ዕዳ ይንኪ', edit: 'ኣስተኻኽል — ሓድሽ ጠቕላላ ዕዳ', badPay: 'ካብ 0 ንላዕሊ መጠን ክፍሊት ኣእቱ' },
-  en: { pay: 'Paid — subtracts from remaining debt', edit: 'Edit Total — direct balance override', badPay: 'Enter a payment amount greater than 0' },
+const MODE_HINT: Record<Language, { pay: string; edit: string; badPay: string; overPay: string; fullBtn: string }> = {
+  am: { pay: 'ከፈለ — የተከፈለውን መጠን ያስገቡ (ከቀሪ ዕዳ ይቀነሳል)', edit: 'አስተካክል — አዲስ ጠቅላላ ዕዳ', badPay: 'ከ0 በላይ የክፍያ መጠን ያስገቡ', overPay: 'ክፍያው ከቀሪው ዕዳ መብለጥ አይችልም', fullBtn: 'ሙሉ ክፍያ' },
+  om: { pay: 'Kaffalame — hamma kaffalame galchi (liqii irraa hirʼata)', edit: 'Sirreessi — idaʼama haaraa', badPay: 'Hamma kaffaltii 0 ol galchi', overPay: 'Kaffaltiin liqii hafe caaluu hin dandaʼu', fullBtn: 'Guutuu' },
+  ti: { pay: 'ከፊሉ — ዝተኸፍለ መጠን ኣእቱ (ካብ ዕዳ ይንኪ)', edit: 'ኣስተኻኽል — ሓድሽ ጠቕላላ ዕዳ', badPay: 'ካብ 0 ንላዕሊ መጠን ክፍሊት ኣእቱ', overPay: 'ክፍሊት ካብ ዝተረፈ ዕዳ ክበልጽ ኣይክእልን', fullBtn: 'ሙሉእ' },
+  en: { pay: 'Paid — enter amount paid (subtracts from remaining balance)', edit: 'Edit Total — direct balance override', badPay: 'Enter a payment amount greater than 0', overPay: 'Payment cannot exceed remaining debt', fullBtn: 'Full' },
 };
 
 export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', onRecordPayment, onEditDebt, onUpdatePhone, onRemoveEntry, onDelete, onNotify }: DebtorCardProps) {
@@ -81,16 +81,18 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
   const modeHint = MODE_HINT[lang];
   const addPhoneLabel = lang === 'am' ? '+ ስልክ ጨምር' : lang === 'om' ? '+ Bilbila Dabali' : lang === 'ti' ? '+ ስልኪ ወስኽ' : '+ Add Phone';
 
-  const handleTelegram = async () => {
+  const handleTelegram = () => {
+    if (!intl) {
+      onNotify(ERR_PHONE[lang], 'error');
+      return;
+    }
     const scopedCust: Customer = { ...c, totalDebt: displayDebt, entries };
     const text = buildReminderText(lang, shopName, scopedCust);
     navigator.clipboard?.writeText(text).catch(() => undefined);
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try { await navigator.share({ title: formatDisplayName(c.name, lang), text }); return; } catch {}
-    }
-    if (!intl) { onNotify(ERR_PHONE[lang], 'error'); return; }
     onNotify(TG_COPIED[lang], 'info');
-    window.open(`https://t.me/${intl}`, '_blank', 'noopener,noreferrer');
+    const tgUrl = new URL(intl, 'https://t.me');
+    tgUrl.searchParams.set('text', text);
+    window.open(tgUrl.toString(), '_blank', 'noopener,noreferrer');
   };
 
   const commitMode = () => {
@@ -104,7 +106,8 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
     const val = Math.max(0, roundMoney(Number(amtInput) || 0));
     if (mode === 'pay') {
       if (val <= 0) { setInlineErr(modeHint.badPay); return; }
-      onRecordPayment(c.id, Math.min(c.totalDebt, val));
+      if (val > c.totalDebt) { setInlineErr(`${modeHint.overPay} (${c.totalDebt.toLocaleString()} ETB)`); return; }
+      onRecordPayment(c.id, val);
     }
     if (mode === 'edit' && onEditDebt) onEditDebt(c.id, val);
     setMode('none');
@@ -146,7 +149,10 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
             </p>
           )}
           <div className="flex items-center gap-1.5">
-            <input type={mode === 'phone' ? 'tel' : 'number'} inputMode={mode === 'phone' ? 'tel' : 'decimal'} maxLength={mode === 'phone' ? 13 : undefined} placeholder={mode === 'phone' ? '09... / +2519...' : 'ETB'} autoFocus value={mode === 'phone' ? phoneInput : amtInput} onChange={(e) => { setInlineErr(null); if (mode === 'phone') { setPhoneInput(sanitizeEtPhone(e.target.value)); } else { setAmtInput(e.target.value); } }} className={`min-w-0 flex-1 min-h-[38px] rounded-xl border-2 px-2.5 py-1.5 text-xs font-extrabold ${inlineErr ? 'border-rose-500 bg-rose-50/40' : mode === 'edit' ? 'border-sky-500' : 'border-emerald-500'}`} />
+            <input type={mode === 'phone' ? 'tel' : 'number'} inputMode={mode === 'phone' ? 'tel' : 'decimal'} maxLength={mode === 'phone' ? 13 : undefined} placeholder={mode === 'phone' ? '09... / +2519...' : mode === 'pay' ? `1 – ${displayDebt.toLocaleString()} ETB` : 'ETB'} autoFocus value={mode === 'phone' ? phoneInput : amtInput} onChange={(e) => { setInlineErr(null); if (mode === 'phone') { setPhoneInput(sanitizeEtPhone(e.target.value)); } else { setAmtInput(e.target.value); } }} className={`min-w-0 flex-1 min-h-[38px] rounded-xl border-2 px-2.5 py-1.5 text-xs font-extrabold ${inlineErr ? 'border-rose-500 bg-rose-50/40' : mode === 'edit' ? 'border-sky-500' : 'border-emerald-500'}`} />
+            {mode === 'pay' && displayDebt > 0 && (
+              <button type="button" onClick={() => { setAmtInput(String(displayDebt)); setInlineErr(null); }} className="min-h-[38px] rounded-xl bg-emerald-50 border border-emerald-300 px-2.5 py-1.5 text-[11px] font-extrabold text-emerald-800">{modeHint.fullBtn}</button>
+            )}
             <button type="button" onClick={commitMode} aria-label="Confirm" className="min-h-[38px] rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white"><Check className="h-4 w-4" /></button>
             <button type="button" onClick={() => { setMode('none'); setInlineErr(null); }} aria-label="Cancel" className="min-h-[38px] rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-600">✕</button>
           </div>
@@ -164,10 +170,10 @@ export function DebtorCard({ lang, role, shopName, customer: c, scope = 'all', o
 
       {mode === 'none' && (
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => { setAmtInput(String(displayDebt)); setInlineErr(null); setMode('pay'); }} className="flex-1 min-h-[38px] flex items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-[11px] font-extrabold text-white active:scale-95"><CheckCircle2 className="h-3.5 w-3.5" /> {paidLabel}</button>
-          <button type="button" onClick={() => void handleTelegram()} className="min-h-[38px] flex items-center justify-center gap-1 rounded-xl bg-sky-600 px-2.5 py-2 text-[11px] font-extrabold text-white active:scale-95"><Send className="h-3 w-3" /> Telegram</button>
+          <button type="button" onClick={() => { setAmtInput(''); setInlineErr(null); setMode('pay'); }} className="flex-1 min-h-[38px] flex items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-[11px] font-extrabold text-white active:scale-95"><CheckCircle2 className="h-3.5 w-3.5" /> {paidLabel}</button>
+          <button type="button" onClick={handleTelegram} className="min-h-[38px] flex items-center justify-center gap-1 rounded-xl bg-sky-600 px-2.5 py-2 text-[11px] font-extrabold text-white active:scale-95"><Send className="h-3 w-3" /> Telegram</button>
           {intl && <a href={`sms:${intl}?body=${encodeURIComponent(buildReminderText(lang, shopName, { ...c, totalDebt: displayDebt, entries }))}`} aria-label="SMS" className="min-h-[38px] flex items-center rounded-xl bg-slate-100 p-2 text-slate-700"><MessageSquare className="h-3.5 w-3.5" /></a>}
-          <button type="button" onClick={() => printCreditLedgerPdf(lang, shopName, formatDisplayName(c.name, lang), [c], () => onNotify(t(lang, 'popupBlocked'), 'error'), scope)} className="min-h-[38px] rounded-xl bg-slate-100 px-2.5 py-2 text-[11px] font-bold text-slate-700">PDF</button>
+          {role === 'owner' && <button type="button" onClick={() => printCreditLedgerPdf(lang, shopName, formatDisplayName(c.name, lang), [c], () => onNotify(t(lang, 'popupBlocked'), 'error'), scope)} className="min-h-[38px] rounded-xl bg-slate-100 px-2.5 py-2 text-[11px] font-bold text-slate-700">PDF</button>}
           {role === 'owner' && onDelete && scope === 'all' && <button type="button" onClick={() => setMode('del')} aria-label="Delete" className="min-h-[38px] rounded-xl bg-rose-50 p-2 text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>}
         </div>
       )}

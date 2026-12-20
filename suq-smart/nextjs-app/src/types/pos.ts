@@ -1,5 +1,3 @@
-
-
 export type Language = 'am' | 'om' | 'ti' | 'en';
 export type UserRole = 'owner' | 'helper';
 export type PaymentMethod = 'cash' | 'telebirr' | 'credit';
@@ -17,8 +15,8 @@ export interface ShopProfile {
   ownerPhone: string;
   ownerEmail?: string;
   subCity: string;
-  referralCode: string;
-  referredBy?: string;
+  isVerified?: boolean;
+  telegramLinked?: boolean;
   isDemo?: boolean;
 }
 
@@ -108,7 +106,7 @@ export interface OutboxEvent {
   id: string;
   tableName: OutboxTableName;
   recordId: string;
-  operation: 'INSERT' | 'UPDATE';
+  operation: 'INSERT' | 'UPDATE' | 'DELETE';
   payloadJson: string;
   createdAt: string;
   synced: 0 | 1;
@@ -118,7 +116,7 @@ export interface ScannedLedgerRow {
   tempId: string;
   name: string;
   qty: number;
-  buyingCost: number;
+  buyingCost: number | null;
   sellingPrice: number;
   lowConfidence: boolean;
 }

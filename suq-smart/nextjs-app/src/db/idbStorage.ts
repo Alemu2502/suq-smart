@@ -9,56 +9,36 @@ let writeTail: Promise<void> = Promise.resolve();
 
 function openDatabase(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
-
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof window === 'undefined' || !window.indexedDB) {
       dbPromise = null;
       reject(new Error('IndexedDB unavailable'));
       return;
     }
-
     const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const store of STORES) {
-        if (!db.objectStoreNames.contains(store)) {
-          db.createObjectStore(store, { keyPath: 'id' });
-        }
+        if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath: 'id' });
       }
     };
-
     request.onsuccess = () => {
       const db = request.result;
-      db.onversionchange = () => {
-        db.close();
-        dbPromise = null;
-      };
-      db.onclose = () => {
-        dbPromise = null;
-      };
+      db.onversionchange = () => { db.close(); dbPromise = null; };
+      db.onclose = () => { dbPromise = null; };
       resolve(db);
     };
-
     request.onerror = () => {
       dbPromise = null;
       reject(request.error ?? new Error('Failed to open IndexedDB'));
     };
   });
-
   return dbPromise;
 }
 
-/**
- * High-Signal Architecture: Serialized write queue via promise chaining.
- * Prevents IndexedDB transaction concurrency collisions and race condition deadlocks.
- */
 export function runSerializedWrite<T>(task: () => Promise<T>): Promise<T> {
   const next = writeTail.then(task, task);
-  writeTail = next.then(
-    () => undefined,
-    () => undefined
-  );
+  writeTail = next.then(() => undefined, () => undefined);
   return next;
 }
 
@@ -72,10 +52,7 @@ export async function idbGetAll<T extends { id: string }>(storeName: StoreName):
   });
 }
 
-export async function idbReplaceAll<T extends { id: string }>(
-  storeName: StoreName,
-  items: T[]
-): Promise<void> {
+export async function idbReplaceAll<T extends { id: string }>(storeName: StoreName, items: T[]): Promise<void> {
   return runSerializedWrite(async () => {
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
@@ -115,10 +92,7 @@ export async function idbReplaceShopRows<T extends { id: string; shopId: string 
   });
 }
 
-export async function idbPut<T extends { id: string }>(
-  storeName: StoreName,
-  item: T
-): Promise<void> {
+export async function idbPut<T extends { id: string }>(storeName: StoreName, item: T): Promise<void> {
   return runSerializedWrite(async () => {
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
@@ -153,13 +127,9 @@ export async function idbBatchWrite(ops: BatchWriteOperation): Promise<void> {
     const db = await openDatabase();
     const storeNames = new Set<StoreName>();
     if (ops.replaceStores) {
-      for (const name of Object.keys(ops.replaceStores) as Array<Exclude<StoreName, 'meta'>>) {
-        storeNames.add(name);
-      }
+      for (const name of Object.keys(ops.replaceStores) as Array<Exclude<StoreName, 'meta'>>) storeNames.add(name);
     }
-    if (ops.metaEntries && ops.metaEntries.length > 0) {
-      storeNames.add('meta');
-    }
+    if (ops.metaEntries && ops.metaEntries.length > 0) storeNames.add('meta');
     if (storeNames.size === 0) return;
 
     await new Promise<void>((resolve, reject) => {
@@ -173,9 +143,7 @@ export async function idbBatchWrite(ops: BatchWriteOperation): Promise<void> {
       }
       if (ops.metaEntries) {
         const metaStore = tx.objectStore('meta');
-        for (const { key, value } of ops.metaEntries) {
-          metaStore.put({ id: key, value });
-        }
+        for (const { key, value } of ops.metaEntries) metaStore.put({ id: key, value });
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Batch IndexedDB write failed'));

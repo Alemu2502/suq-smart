@@ -9,6 +9,10 @@ export function getPinRecordKey(shopId: string, role: 'owner' | 'helper'): strin
   return `pin_record:${shopId}:${role}`;
 }
 
+export function getPasswordRecordKey(shopId: string): string {
+  return `password_record:${shopId}`;
+}
+
 export function getPinLockKey(shopId: string, action: 'unlock' | 'change'): string {
   return `pin_${action}_lock:${shopId}`;
 }
@@ -45,6 +49,38 @@ async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
+async function derivePbkdf2Hex(secret: string, salt: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: new TextEncoder().encode(salt),
+      iterations: 100_000,
+      hash: 'SHA-256',
+    },
+    key,
+    256
+  );
+  return Array.from(new Uint8Array(bits))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 export async function hashPin(pin: string, salt: string): Promise<string> {
   return sha256Hex(`${APP_PEPPER}:${salt}:${pin}`);
 }
@@ -55,9 +91,23 @@ export async function createPinRecord(pin: string): Promise<PinRecord> {
   return { hash, salt };
 }
 
+export async function createPasswordRecord(password: string): Promise<PinRecord> {
+  const salt = generateSalt();
+  const hash = await derivePbkdf2Hex(password, salt);
+  return { hash, salt };
+}
+
+export async function verifyPasswordRecord(
+  candidate: string,
+  salt: string,
+  storedHash: string
+): Promise<boolean> {
+  const candidateHash = await derivePbkdf2Hex(candidate, salt);
+  return constantTimeEqual(candidateHash, storedHash);
+}
+
 /**
- * High-Signal Architecture: Constant-time bitwise XOR comparison.
- * Prevents timing side-channel attacks by evaluating every byte regardless of early mismatch.
+ * Constant-time bitwise XOR comparison to prevent timing side-channel attacks.
  */
 export async function verifyPin(
   candidatePin: string,
@@ -65,12 +115,7 @@ export async function verifyPin(
   storedHash: string
 ): Promise<boolean> {
   const candidateHash = await hashPin(candidatePin, salt);
-  if (candidateHash.length !== storedHash.length) return false;
-  let diff = 0;
-  for (let i = 0; i < candidateHash.length; i++) {
-    diff |= candidateHash.charCodeAt(i) ^ storedHash.charCodeAt(i);
-  }
-  return diff === 0;
+  return constantTimeEqual(candidateHash, storedHash);
 }
 
 export async function getPinLockState(lockKey: string): Promise<PinLockState> {

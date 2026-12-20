@@ -5,7 +5,11 @@ export async function POST(request: Request) {
   if (Number.isFinite(contentLength) && contentLength > 7_200_000) {
     return NextResponse.json({ error: 'Photo is too large' }, { status: 413 });
   }
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = (
+    process.env.BACKEND_API_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    (process.env.NODE_ENV !== 'production' ? 'http://localhost:8787' : '')
+  ).trim();
   if (!apiUrl) {
     return NextResponse.json({ error: 'AI scan service is not configured' }, { status: 503 });
   }

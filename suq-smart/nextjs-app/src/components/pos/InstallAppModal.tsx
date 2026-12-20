@@ -55,12 +55,18 @@ export function InstallAppModal({ lang }: InstallAppModalProps) {
   const [guideOpen, setGuideOpen] = useState(false);
   const copy = MODAL_COPY[lang];
 
-  useEffect(() => {
+   useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      if (isLocalhost) {
+        navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => void r.unregister()));
+      } else {
+        navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+      }
+    }
+
     if (isStandalone) return;
 
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-    }
 
     void idbGetMeta<boolean>('pwa_dismissed').then((wasDismissed) => {
       if (!wasDismissed) setDismissed(false);

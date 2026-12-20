@@ -30,6 +30,12 @@ const subNet = (cb: () => void) => {
 };
 
 const ONLINE_LABEL: Record<Language, string> = { am: 'ኢንተርኔት አለ', om: 'Intarneetiin Jira', ti: 'ኢንተርነት ኣሎ', en: 'Online' };
+const DEMO_LOCAL_LABEL: Record<Language, string> = {
+  am: 'የሙከራ ሁነታ (በመሣሪያዎ ብቻ)',
+  om: 'Haala Yaalii (Biraawuzerii Qofa)',
+  ti: 'ናይ ፈተነ ሁነታ (ኣብዚ መሳርሒ ጥራይ)',
+  en: 'Local Demo (Browser Only)',
+};
 
 export function PosWorkspace({
   lang, onChangeLang, shopName, isDemo = false, unsynced, isSyncing = false, onSyncNow,
@@ -37,7 +43,7 @@ export function PosWorkspace({
 }: Props) {
   const isOnline = useSyncExternalStore(subNet, () => navigator.onLine, () => true);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const hasApiUrl = Boolean(process.env.NEXT_PUBLIC_API_URL);
+  const hasApiUrl = Boolean(process.env.NEXT_PUBLIC_API_URL) || process.env.NODE_ENV !== 'production';
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -46,11 +52,6 @@ export function PosWorkspace({
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-slate-100 touch-manipulation">
       <div className="mx-auto flex w-full max-w-md md:max-w-7xl min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-2.5 md:px-6 md:py-3.5 gap-2.5">
-        {isDemo && (
-          <div role="status" className="shrink-0 rounded-xl border border-amber-300 bg-amber-100 px-3 py-2 text-center text-[11px] font-extrabold leading-5 text-amber-950">
-            Live Demo Mode — Owner PIN: 1234 | Staff PIN: 0000
-          </div>
-        )}
         <header className="shrink-0 rounded-2xl bg-emerald-700 px-3.5 py-2.5 md:px-5 md:py-3 text-white shadow-sm flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-0.5">
             <h1 className="text-sm md:text-base font-extrabold truncate">{formatDisplayName(shopName, lang)}</h1>
@@ -61,19 +62,25 @@ export function PosWorkspace({
                 <span className="inline-flex items-center gap-1 text-amber-200"><WifiOff className="h-3 w-3 shrink-0" /> {t(lang, 'offlineReady')}</span>
               )}
               <span>·</span>
-              <span className="inline-flex items-center gap-1">
-                <RefreshCw className={`h-3 w-3 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
-                {unsynced} {t(lang, 'unsynced')}
-              </span>
-              {hasApiUrl && unsynced > 0 && isOnline && onSyncNow && (
-                <button
-                  type="button"
-                  disabled={isSyncing}
-                  onClick={onSyncNow}
-                  className="rounded-md bg-emerald-900/70 px-1.5 py-0.5 text-[10px] font-extrabold text-white hover:bg-emerald-900 disabled:opacity-50"
-                >
-                  {t(lang, 'syncNow')}
-                </button>
+              {isDemo ? (
+                <span className="text-emerald-100">{DEMO_LOCAL_LABEL[lang]}</span>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1">
+                    <RefreshCw className={`h-3 w-3 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+                    {unsynced} {t(lang, 'unsynced')}
+                  </span>
+                  {hasApiUrl && unsynced > 0 && isOnline && onSyncNow && (
+                    <button
+                      type="button"
+                      disabled={isSyncing}
+                      onClick={onSyncNow}
+                      className="rounded-md bg-emerald-900/70 px-1.5 py-0.5 text-[10px] font-extrabold text-white hover:bg-emerald-900 disabled:opacity-50"
+                    >
+                      {t(lang, 'syncNow')}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

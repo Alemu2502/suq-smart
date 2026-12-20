@@ -29,7 +29,7 @@ const BASKET_COPY: Record<Language, { title: string; subtotal: string; looseItem
   am: { title: 'የተመረጡ ዕቃዎች', subtotal: 'የዕቃዎች ድምር', looseItem: 'ተጨማሪ ዕቃ (ያልተመዘገበ)', bidrLoan: 'ጥሬ ብር ብድር', discount: 'ቅናሽ / ተቀናሽ', clear: 'አጽዳ' },
   om: { title: 'Meeshaalee Filataman', subtotal: 'Idaʼama Meeshaa', looseItem: 'Meeshaa Dabalataa', bidrLoan: 'Liqii Callaa', discount: 'Hirʼina Gatii', clear: 'Haqi' },
   ti: { title: 'ዝተመርጹ ኣቑሑት', subtotal: 'ድምር ኣቑሑት', looseItem: 'ተወሳኺ ኣቕሓ (ዘይተመዝገበ)', bidrLoan: 'ልቃሕ ጥረ ገንዘብ', discount: 'ቅናሽ ዋጋ', clear: 'ኣጽሪ' },
-  en: { title: 'Selected Items', subtotal: 'Items Total', looseItem: 'Extra / Unlisted Item', bidrLoan: 'Cash Loan (Bidr)', discount: 'Discount / Minus', clear: 'Clear' },
+  en: { title: 'Selected Items', subtotal: 'Items Total', looseItem: 'Extra / Unlisted Item', bidrLoan: 'Cash Loan', discount: 'Discount / Minus', clear: 'Clear' },
 };
 
 export function SellWorkspace({
@@ -78,6 +78,10 @@ export function SellWorkspace({
   const handleCreditConfirm = (id: string | null, nc?: { name: string; phone: string }, reason?: string) => {
     if (pendingCredit === null) return;
     if (!hasBasket) {
+      if (role !== 'owner') {
+        setPendingCredit(null);
+        return;
+      }
       const loanLabel = reason ? `${copy.bidrLoan} (${reason})` : copy.bidrLoan;
       onAssignCreditSale(pendingCredit, id, nc, [{ itemName: loanLabel, qty: 1, unitPrice: pendingCredit, total: pendingCredit, entryType: 'bidr' }]);
     } else {
@@ -141,7 +145,7 @@ export function SellWorkspace({
         {pendingCredit !== null && <CreditAssignDrawer lang={lang} amount={pendingCredit} mode={hasBasket ? 'dubie' : 'bidr'} customers={customers} onAssign={handleCreditConfirm} onCancel={() => setPendingCredit(null)} />}
       </div>
 
-      <BirrKeypad lang={lang} basketTotal={basketTotal} extraAdjustment={extraAdjustment} onAdjustExtra={(d) => setExtraAdjustment((prev) => addMoney(prev, d))} onCompleteSale={(g, m) => { if (m === 'telebirr') { setPendingDigital(g); return; } if (m === 'credit') { setPendingCredit(g); return; } finalizeSale(g, m); }} />
+      <BirrKeypad lang={lang} role={role} basketTotal={basketTotal} extraAdjustment={extraAdjustment} onAdjustExtra={(d) => setExtraAdjustment((prev) => addMoney(prev, d))} onCompleteSale={(g, m) => { if (m === 'telebirr') { setPendingDigital(g); return; } if (m === 'credit') { if (!hasBasket && role !== 'owner') return; setPendingCredit(g); return; } finalizeSale(g, m); }} />
     </div>
   );
 }

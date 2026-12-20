@@ -1,120 +1,124 @@
-import { DEMO_SHOP_ID, OutboxEvent, OutboxTableName } from '@/types/pos';
-import { idbGetAll, idbGetMeta, idbPut, idbReplaceAll, idbSetMeta } from './idbStorage';
+import {
+  Customer,
+  ExpenseEntry,
+  OutboxEvent,
+  OutboxTableName,
+  Product,
+  Sale,
+} from '@/types/pos';
+import {
+  idbDelete,
+  idbGetAll,
+  idbGetMeta,
+  idbPut,
+  idbReplaceShopRows,
+  idbSetMeta,
+} from './idbStorage';
 
-let activeFlush: Promise<{ pushed: number; skipped: number }> | null = null;
+const API_BASE = '/api/backend';
 
-export const makeUuid = (): string => {
+export function makeUuid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-};
-
-export async function getOrCreateDeviceId(): Promise<string> {
-  let deviceId = await idbGetMeta<string>('device_id');
-  if (!deviceId) {
-    deviceId = makeUuid();
-    await idbSetMeta('device_id', deviceId);
-  }
-  return deviceId;
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
-export async function readOutbox(): Promise<OutboxEvent[]> {
-  return idbGetAll<OutboxEvent>('outbox');
+export async function getOrCreateDeviceId(): Promise<string> {
+  const existing = await idbGetMeta<string>('device_id');
+  if (existing && existing.length >= 8) return existing;
+  const created = `dev-${makeUuid()}`;
+  await idbSetMeta('device_id', created);
+  return created;
 }
 
 export async function enqueueOutboxEvent(
   tableName: OutboxTableName,
   recordId: string,
-  operation: 'INSERT' | 'UPDATE',
+  operation: 'INSERT' | 'UPDATE' | 'DELETE',
   payload: Record<string, unknown>
-): Promise<OutboxEvent> {
+): Promise<void> {
   const event: OutboxEvent = {
     id: makeUuid(),
     tableName,
     recordId,
     operation,
     payloadJson: JSON.stringify(payload),
-    synced: 0,
     createdAt: new Date().toISOString(),
+    synced: 0,
   };
   await idbPut('outbox', event);
-  return event;
 }
 
-function belongsToShop(event: OutboxEvent, shopId: string): boolean {
+function eventBelongsToShop(event: OutboxEvent, shopId: string): boolean {
   try {
-    const payload = JSON.parse(event.payloadJson) as { id?: unknown; shopId?: unknown };
-    return payload.shopId === shopId || (event.tableName === 'shops' && payload.id === shopId);
+    const payload = JSON.parse(event.payloadJson) as { shopId?: string; id?: string };
+    return payload.shopId === shopId || (String(event.tableName) === 'shops' && payload.id === shopId);
   } catch {
     return false;
   }
 }
 
 export async function getUnsyncedCountForShop(shopId: string): Promise<number> {
-  const all = await readOutbox();
-  return all.filter((event) => event.synced === 0 && belongsToShop(event, shopId)).length;
+  const all = await idbGetAll<OutboxEvent>('outbox');
+  return all.filter((e) => e.synced === 0 && eventBelongsToShop(e, shopId)).length;
 }
 
-export async function flushOutboxBatch(
-  shopId: string,
-  apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || ''
-): Promise<{ pushed: number; skipped: number }> {
-  if (shopId === DEMO_SHOP_ID) return { pushed: 0, skipped: 0 };
-  if (!apiBaseUrl || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-    return { pushed: 0, skipped: 0 };
-  }
-  if (activeFlush) return activeFlush;
+async function backendHeaders(): Promise<Record<string, string>> {
+  const deviceId = await getOrCreateDeviceId();
+  return {
+    'Content-Type': 'application/json',
+    'X-Device-Id': deviceId,
+  };
+}
 
-  activeFlush = (async () => {
-    const all = await readOutbox();
-    const pending = all
-      .filter((item) => item.synced === 0 && belongsToShop(item, shopId))
-      .slice(0, 50);
-    if (pending.length === 0) return { pushed: 0, skipped: 0 };
+export async function flushOutboxBatch(shopId: string): Promise<{ pushed: number }> {
+  const all = await idbGetAll<OutboxEvent>('outbox');
+  const pending = all
+    .filter((e) => e.synced === 0 && eventBelongsToShop(e, shopId))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(0, 100);
 
-    const deviceId = await getOrCreateDeviceId();
-    const response = await fetch('/api/backend/sync/push', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Device-Id': deviceId,
-      },
-      body: JSON.stringify({ events: pending }),
-      signal: AbortSignal.timeout(10000),
-    });
+  if (pending.length === 0) return { pushed: 0 };
 
-    if (!response.ok) {
-      throw new Error(`Sync failed (${response.status})`);
-    }
+  const headers = await backendHeaders();
+  const res = await fetch(`${API_BASE}/sync/push`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers,
+    body: JSON.stringify({ events: pending }),
+  });
+  if (!res.ok) throw new Error(`Sync push failed (${res.status})`);
 
-    const result = (await response.json()) as {
-      processedCount?: number;
-      skippedCount?: number;
-    };
+  await Promise.all(pending.map((e) => idbDelete('outbox', e.id)));
+  return { pushed: pending.length };
+}
 
-    const syncedIds = new Set(pending.map((e) => e.id));
-    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    const latestAll = await readOutbox();
-    const pruned = latestAll
-      .map((item) => (syncedIds.has(item.id) ? { ...item, synced: 1 as const } : item))
-      .filter((item) => item.synced === 0 || new Date(item.createdAt).getTime() > sevenDaysAgo);
+export async function pullCloudStateIntoIdb(shopId: string): Promise<boolean> {
+  const headers = await backendHeaders();
+  const res = await fetch(`${API_BASE}/sync/pull`, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers,
+    cache: 'no-store',
+  });
+  if (!res.ok) return false;
+  const data = (await res.json()) as {
+    products?: Product[];
+    customers?: Customer[];
+    sales?: Sale[];
+    expenses?: ExpenseEntry[];
+  };
 
-    await idbReplaceAll('outbox', pruned);
-    return {
-      pushed: result.processedCount ?? pending.length,
-      skipped: result.skippedCount ?? 0,
-    };
-  })();
-
-  try {
-    return await activeFlush;
-  } finally {
-    activeFlush = null;
-  }
+  await Promise.all([
+    idbReplaceShopRows('products', shopId, data.products ?? []),
+    idbReplaceShopRows('customers', shopId, data.customers ?? []),
+    idbReplaceShopRows('sales', shopId, data.sales ?? []),
+    idbReplaceShopRows('expenses', shopId, data.expenses ?? []),
+  ]);
+  return true;
 }

@@ -29,7 +29,7 @@ const TAB_COPY: Record<Language, { dubieTitle: string; bidrTitle: string; addLoa
   am: { dubieTitle: 'የሚፈለግ ዱቤ', bidrTitle: 'የሚፈለግ ብድር', addLoanBtn: '+ ብድር መዝግብ', emptyAll: 'ምንም ያልተከፈለ ዱቤ ወይም ብድር የለም።', emptyDubie: 'ምንም ያልተከፈለ ዱቤ የለም።', emptyBidr: 'ምንም ያልተከፈለ ብድር የለም።', notFound: 'የተፈለገው ደንበኛ አልተገኘም።', allTab: 'ሁሉም', dubieTab: 'ዱቤ ብቻ', bidrTab: 'ብድር ብቻ', pdfAll: 'ሁሉም ዱቤና ብድር (PDF)', pdfDubie: 'የሚፈለግ ዱቤ ብቻ (PDF)', pdfBidr: 'የሚፈለግ ብድር ብቻ (PDF)' },
   om: { dubieTitle: 'Liqii Meeshaa', bidrTitle: 'Liqii Maallaqaa', addLoanBtn: '+ Liqii Galmeessi', emptyAll: 'Liqiin hin kaffalamne hin jiru.', emptyDubie: 'Liqiin meeshaa hin kaffalamne hin jiru.', emptyBidr: 'Liqiin maallaqaa hin kaffalamne hin jiru.', notFound: 'Maamilli barbaadame hin argamne.', allTab: 'Hundaa', dubieTab: 'Meeshaa Qofa', bidrTab: 'Maallaqa Qofa', pdfAll: 'Liqii Hundaa (PDF)', pdfDubie: 'Liqii Meeshaa Qofa (PDF)', pdfBidr: 'Liqii Maallaqaa Qofa (PDF)' },
   ti: { dubieTitle: 'ዝድለ ልቃሕ ኣቕሓ', bidrTitle: 'ዝድለ ልቃሕ ገንዘብ', addLoanBtn: '+ ልቃሕ መዝግብ', emptyAll: 'ዘይተኸፍለ ልቃሕ የለን።', emptyDubie: 'ዘይተኸፍለ ልቃሕ ኣቕሓ የለን።', emptyBidr: 'ዘይተኸፍለ ልቃሕ ገንዘብ የለን።', notFound: 'ዝተደልየ ዓሚል ኣይተረኽበን።', allTab: 'ኩሉ', dubieTab: 'ኣቕሓ ጥራይ', bidrTab: 'ገንዘብ ጥራይ', pdfAll: 'ኩሉ ልቃሕ (PDF)', pdfDubie: 'ልቃሕ ኣቕሓ ጥራይ (PDF)', pdfBidr: 'ልቃሕ ገንዘብ ጥራይ (PDF)' },
-  en: { dubieTitle: 'Goods Credit (Dubie)', bidrTitle: 'Cash/Digital Lent (Bidr)', addLoanBtn: '+ Record Loan', emptyAll: 'No unpaid credit or loans recorded yet.', emptyDubie: 'No unpaid goods credit (Dubie) yet.', emptyBidr: 'No unpaid loans (Bidr) yet.', notFound: 'No matching customer found.', allTab: 'All', dubieTab: 'Credit Only', bidrTab: 'Loans Only', pdfAll: 'All Credit & Loans (PDF)', pdfDubie: 'Goods Credit Only (PDF)', pdfBidr: 'Loans Only (PDF)' },
+  en: { dubieTitle: 'Goods Credit', bidrTitle: 'Cash / Digital Loans', addLoanBtn: '+ Record Loan', emptyAll: 'No unpaid credit or loans recorded yet.', emptyDubie: 'No unpaid goods credit yet.', emptyBidr: 'No unpaid loans yet.', notFound: 'No matching customer found.', allTab: 'All', dubieTab: 'Credit Only', bidrTab: 'Loans Only', pdfAll: 'All Credit & Loans (PDF)', pdfDubie: 'Goods Credit Only (PDF)', pdfBidr: 'Loans Only (PDF)' },
 };
 
 export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', customers, onAddCustomer, onRecordPayment, onEditDebt, onUpdatePhone, onRemoveEntry, onDeleteCustomer, onNotify }: CreditLedgerTabProps) {
@@ -39,6 +39,7 @@ export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', c
   const [searchFocused, setSearchFocused] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement>(null);
 
+  const isOwner = role === 'owner';
   const cCopy = TAB_COPY[lang];
   const totalDubie = sumMoney(customers.map((c) => calcCustomerSplit(c).remDubie));
   const totalBidr = sumMoney(customers.map((c) => calcCustomerSplit(c).remBidr));
@@ -55,13 +56,7 @@ export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', c
 
   const pdfTitle = filter === 'dubie' ? cCopy.pdfDubie : filter === 'bidr' ? cCopy.pdfBidr : cCopy.pdfAll;
   const compactTop = searchFocused || query.length > 0;
-  const emptyMsg = query.trim()
-    ? `${cCopy.notFound} ("${query.trim()}")`
-    : filter === 'dubie'
-      ? cCopy.emptyDubie
-      : filter === 'bidr'
-        ? cCopy.emptyBidr
-        : cCopy.emptyAll;
+  const emptyMsg = query.trim() ? `${cCopy.notFound} ("${query.trim()}")` : filter === 'dubie' ? cCopy.emptyDubie : filter === 'bidr' ? cCopy.emptyBidr : cCopy.emptyAll;
 
   return (
     <div className="space-y-2.5 pb-[45dvh] md:pb-8">
@@ -78,20 +73,20 @@ export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', c
             </div>
           </div>
 
-          <div className={`grid ${role === 'owner' ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5`}>
-            {role === 'owner' && (
+          {isOwner && (
+            <div className="grid grid-cols-2 gap-1.5">
               <button type="button" onClick={() => setShowAdd((v) => !v)} className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-white py-2 text-xs font-extrabold text-slate-900 active:scale-95">
                 <HandCoins className="h-3.5 w-3.5 text-sky-700" /> {cCopy.addLoanBtn}
               </button>
-            )}
-            <button type="button" disabled={filtered.length === 0} onClick={() => printCreditLedgerPdf(lang, shopName, pdfTitle, filtered, () => onNotify(t(lang, 'popupBlocked'), 'error'), filter)} className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-amber-500 py-2 text-xs font-extrabold text-slate-950 disabled:opacity-40 active:scale-95">
-              <FileDown className="h-3.5 w-3.5" /> PDF
-            </button>
-          </div>
+              <button type="button" disabled={filtered.length === 0} onClick={() => printCreditLedgerPdf(lang, shopName, pdfTitle, filtered, () => onNotify(t(lang, 'popupBlocked'), 'error'), filter)} className="flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-amber-500 py-2 text-xs font-extrabold text-slate-950 disabled:opacity-40 active:scale-95">
+                <FileDown className="h-3.5 w-3.5" /> PDF
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {showAdd && role === 'owner' && !compactTop && (
+      {showAdd && isOwner && !compactTop && (
         <AddCustomerForm lang={lang} customers={customers} onSave={(n, p, a, r, ch) => { onAddCustomer(n, p, a, r, ch); setShowAdd(false); }} onCancel={() => setShowAdd(false)} />
       )}
 
@@ -106,24 +101,9 @@ export function CreditLedgerTab({ lang, role = 'owner', shopName = 'SuqSmart', c
 
         <div className="relative">
           <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            enterKeyHint="search"
-            placeholder={t(lang, 'searchCustomerPh')}
-            value={query}
-            onFocus={() => {
-              setSearchFocused(true);
-              setTimeout(() => searchWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-            }}
-            onBlur={() => setSearchFocused(false)}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-            className="w-full min-h-[42px] rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-8 text-sm"
-          />
+          <input type="text" enterKeyHint="search" placeholder={t(lang, 'searchCustomerPh')} value={query} onFocus={() => { setSearchFocused(true); setTimeout(() => searchWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }} onBlur={() => setSearchFocused(false)} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-full min-h-[42px] rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-8 text-sm" />
           {query && (
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2.5 top-2.5 rounded-full bg-slate-200 p-1 text-slate-600">
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2.5 top-2.5 rounded-full bg-slate-200 p-1 text-slate-600"><X className="h-3.5 w-3.5" /></button>
           )}
         </div>
       </div>

@@ -114,10 +114,10 @@ export function BarcodeScanButton({ lang, onDetected }: BarcodeScanButtonProps) 
           {error && <p className="max-w-sm text-center text-sm font-bold text-amber-200">{error}</p>}
           <form onSubmit={(event) => { event.preventDefault(); submitManualCode(); }} className="w-full max-w-sm space-y-2 rounded-2xl bg-white p-3">
             <label className="sr-only" htmlFor="manual-barcode">{copy.placeholder}</label>
-            <input id="manual-barcode" autoFocus value={manualCode} onChange={(event) => setManualCode(event.target.value)} placeholder={copy.placeholder} className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm text-slate-900" />
-            <button type="submit" disabled={!manualCode.trim()} className="w-full min-h-[44px] rounded-xl bg-emerald-600 px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50">{copy.capture}</button>
+            <input id="manual-barcode" autoFocus value={manualCode} onChange={(event) => setManualCode(event.target.value)} placeholder={copy.placeholder} className="w-full min-h-11 rounded-xl border border-slate-300 px-3 text-sm text-slate-900" />
+            <button type="submit" disabled={!manualCode.trim()} className="w-full min-h-11 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50">{copy.capture}</button>
           </form>
-          <button type="button" onClick={stopCamera} className="flex min-h-[42px] items-center gap-1 rounded-xl bg-rose-600 px-4 py-2 text-xs font-extrabold text-white">
+          <button type="button" onClick={stopCamera} className="flex min-h-10.5 items-center gap-1 rounded-xl bg-rose-600 px-4 py-2 text-xs font-extrabold text-white">
             <X className="h-4 w-4" /> {copy.close}
           </button>
         </div>

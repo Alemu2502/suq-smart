@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState } from 'react';
@@ -35,11 +36,11 @@ interface Props {
   onVoidSale: (saleId: string) => void; onNotify: (msg: string, type?: ToastType) => void;
 }
 
-const COPY: Record<Language, { today: string; week: string; month: string; all: string; custom: string; from: string; to: string; needDate: string; invalidRange: string; pdfBtn: string; salesLabel: string; expLabel: string; profitLabel: string; lossLabel: string; quickSale: string; byOwner: string; byHelper: string; voidedTag: string }> = {
-  am: { today: 'የዛሬ', week: 'የዚህ ሳምንት', month: 'የዚህ ወር', all: 'የሁሉም ጊዜ', custom: 'ቀን ምረጥ', from: 'ከቀን (መጀመሪያ)', to: 'እስከ ቀን (መጨረሻ)', needDate: 'እባክዎ መጀመሪያ ቀን ይምረጡ።', invalidRange: 'የመጀመሪያ ቀን ከመጨረሻው ቀን በፊት መሆን አለበት።', pdfBtn: 'ሪፖርት PDF አውርድ', salesLabel: 'ጠቅላላ ሽያጭ', expLabel: 'ወጪዎች', profitLabel: 'የተጣራ ትርፍ', lossLabel: 'ኪሳራ (ወጪ በልጧል)', quickSale: 'ፈጣን ሽያጭ', byOwner: 'በባለቤት', byHelper: 'በረዳት', voidedTag: 'ተሰርዟል' },
-  om: { today: 'Harʼaa', week: 'Torban Kanaa', month: 'Jiʼa Kanaa', all: 'Yeroo Hundaa', custom: 'Guyyaa Filadhu', from: 'Guyyaa Jalqabaa', to: 'Guyyaa Xumuraa', needDate: 'Maaloo dura guyyaa filadhu.', invalidRange: 'Guyyaan jalqabaa guyyaa xumuraa dura taʼuu qaba.', pdfBtn: 'Gabaasa PDF Buusi', salesLabel: 'Gurgurtaa', expLabel: 'Baasii', profitLabel: 'Buʼaa Qulqulluu', lossLabel: 'Kasaaraa', quickSale: 'Gurgurtaa Saffisaa', byOwner: 'Abbaa Suuqii', byHelper: 'Gargaaraa', voidedTag: 'Haqameera' },
-  ti: { today: 'ናይ ሎሚ', week: 'ናይዚ ሰሙን', month: 'ናይዚ ወርሒ', all: 'ናይ ኩሉ ግዜ', custom: 'ዕለት ምረጽ', from: 'ካብ ዕለት', to: 'ክሳብ ዕለት', needDate: 'በጃኹም መጀመርታ ዕለት ምረጹ።', invalidRange: 'መጀመርታ ዕለት ካብ መወዳእታ ዕለት ቀዲሙ ክኸውን ኣለዎ።', pdfBtn: 'ጸብጻብ PDF ኣውርድ', salesLabel: 'ጠቕላላ መሸጣ', expLabel: 'ወጻኢታት', profitLabel: 'ጽሩይ መኽሰብ', lossLabel: 'ክሳራ', quickSale: 'ቅልጡፍ መሸጣ', byOwner: 'ብዋና', byHelper: 'ብሓጋዚ', voidedTag: 'ተሰሪዙ' },
-  en: { today: 'Today', week: 'This Week', month: 'This Month', all: 'All Time', custom: 'Custom', from: 'From Date', to: 'To Date', needDate: 'Please select a date first.', invalidRange: 'The start date must be on or before the end date.', pdfBtn: 'Download Report PDF', salesLabel: 'Total Sales', expLabel: 'Expenses', profitLabel: 'Net Profit', lossLabel: 'Net Loss', quickSale: 'Quick Sale', byOwner: 'Owner', byHelper: 'Helper', voidedTag: 'Voided' },
+const COPY: Record<Language, { today: string; week: string; month: string; all: string; custom: string; from: string; to: string; needDate: string; invalidRange: string; pdfBtn: string; tgBtn: string; salesLabel: string; expLabel: string; profitLabel: string; lossLabel: string; quickSale: string; byOwner: string; byHelper: string; voidedTag: string }> = {
+  am: { today: 'የዛሬ', week: 'የዚህ ሳምንት', month: 'የዚህ ወር', all: 'የሁሉም ጊዜ', custom: 'ቀን ምረጥ', from: 'ከቀን (መጀመሪያ)', to: 'እስከ ቀን (መጨረሻ)', needDate: 'እባክዎ መጀመሪያ ቀን ይምረጡ።', invalidRange: 'የመጀመሪያ ቀን ከመጨረሻው ቀን በፊት መሆን አለበት።', pdfBtn: 'ሪፖርት PDF አውርድ', tgBtn: 'Telegram ቦት ክፈት', salesLabel: 'ጠቅላላ ሽያጭ', expLabel: 'ወጪዎች', profitLabel: 'የተጣራ ትርፍ', lossLabel: 'ኪሳራ (ወጪ በልጧል)', quickSale: 'ፈጣን ሽያጭ', byOwner: 'በባለቤት', byHelper: 'በረዳት', voidedTag: 'ተሰርዟል' },
+  om: { today: 'Harʼaa', week: 'Torban Kanaa', month: 'Jiʼa Kanaa', all: 'Yeroo Hundaa', custom: 'Guyyaa Filadhu', from: 'Guyyaa Jalqabaa', to: 'Guyyaa Xumuraa', needDate: 'Maaloo dura guyyaa filadhu.', invalidRange: 'Guyyaan jalqabaa guyyaa xumuraa dura taʼuu qaba.', pdfBtn: 'Gabaasa PDF Buusi', tgBtn: 'Bootii Telegram Bani', salesLabel: 'Gurgurtaa', expLabel: 'Baasii', profitLabel: 'Buʼaa Qulqulluu', lossLabel: 'Kasaaraa', quickSale: 'Gurgurtaa Saffisaa', byOwner: 'Abbaa Suuqii', byHelper: 'Gargaaraa', voidedTag: 'Haqameera' },
+  ti: { today: 'ናይ ሎሚ', week: 'ናይዚ ሰሙን', month: 'ናይዚ ወርሒ', all: 'ናይ ኩሉ ግዜ', custom: 'ዕለት ምረጽ', from: 'ካብ ዕለት', to: 'ክሳብ ዕለት', needDate: 'በጃኹም መጀመርታ ዕለት ምረጹ።', invalidRange: 'መጀመርታ ዕለት ካብ መወዳእታ ዕለት ቀዲሙ ክኸውን ኣለዎ።', pdfBtn: 'ጸብጻብ PDF ኣውርድ', tgBtn: 'Telegram ቦት ክፈት', salesLabel: 'ጠቕላላ መሸጣ', expLabel: 'ወጻኢታት', profitLabel: 'ጽሩይ መኽሰብ', lossLabel: 'ክሳራ', quickSale: 'ቅልጡፍ መሸጣ', byOwner: 'ብዋና', byHelper: 'ብሓጋዚ', voidedTag: 'ተሰሪዙ' },
+  en: { today: 'Today', week: 'This Week', month: 'This Month', all: 'All Time', custom: 'Custom', from: 'From Date', to: 'To Date', needDate: 'Please select a date first.', invalidRange: 'The start date must be on or before the end date.', pdfBtn: 'Download Report PDF', tgBtn: 'Open Telegram Bot', salesLabel: 'Total Sales', expLabel: 'Expenses', profitLabel: 'Net Profit', lossLabel: 'Net Loss', quickSale: 'Quick Sale', byOwner: 'Owner', byHelper: 'Helper', voidedTag: 'Voided' },
 };
 
 export function ReportsExpensesTab({
@@ -66,7 +67,8 @@ export function ReportsExpensesTab({
     return true;
   };
 
-  const filteredSales = sales.filter((s) => matchesDate(s.createdAt));
+  const roleScopedSales = role === 'helper' ? sales.filter((s) => s.userId === 'helper') : sales;
+  const filteredSales = roleScopedSales.filter((s) => matchesDate(s.createdAt));
   const filteredExpenses = expenses.filter((e) => matchesDate(e.createdAt));
   const activeSales = filteredSales.filter((s) => s.status === 'completed');
   const grossSales = sumMoney(activeSales.map((s) => s.totalAmount));
@@ -79,6 +81,7 @@ export function ReportsExpensesTab({
   const creditSum = sumMoney(activeSales.filter((s) => s.paymentMethod === 'credit').map((s) => s.totalAmount));
 
   const handlePdf = () => {
+    if (role !== 'owner') return;
     if (period === 'custom' && !fromDate && !toDate) { setDateErr(copy.needDate); return; }
     if (period === 'custom' && fromDate && toDate && fromDate > toDate) { setDateErr(copy.invalidRange); return; }
     setDateErr(null);
@@ -86,7 +89,8 @@ export function ReportsExpensesTab({
     printFinancialReportPdf(lang, shopName, title, activeSales, filteredExpenses, { grossSales, grossProfit, totalExpenses, netBalance, cashSum, digitalSum, creditSum }, () => onNotify(t(lang, 'popupBlocked'), 'error'));
   };
 
-  const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || 'suqsmart_addis_bot';
+  const botUsername = (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || 'suqsmart_addis_bot').replace(/^@/, '');
+  const botUrl = new URL(botUsername, 'https://t.me').toString();
 
   return (
     <div className="space-y-2.5 pb-4">
@@ -119,8 +123,8 @@ export function ReportsExpensesTab({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={handlePdf} className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2 text-xs font-extrabold text-white active:scale-95"><FileDown className="h-3.5 w-3.5" /> {copy.pdfBtn}</button>
-              <a href={`https://t.me/${botUsername}`} target="_blank" rel="noopener noreferrer" className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2 text-xs font-extrabold text-white active:scale-95">
-                <ExternalLink className="h-3.5 w-3.5" /> Open Telegram Bot (@{botUsername})
+              <a href={botUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2 text-xs font-extrabold text-white active:scale-95">
+                <ExternalLink className="h-3.5 w-3.5" /> {copy.tgBtn}
               </a>
             </div>
           </div>

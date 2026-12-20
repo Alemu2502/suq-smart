@@ -1,21 +1,31 @@
 'use client';
 
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { ShieldCheck, CheckCircle2, AlertTriangle, Building2, Loader2, RefreshCw, KeyRound, WifiOff } from 'lucide-react';
+import React, { useState, useSyncExternalStore } from 'react';
+import { ShieldCheck, CheckCircle2, AlertTriangle, Building2, KeyRound, WifiOff } from 'lucide-react';
 import { Language, UserRole } from '@/types/pos';
 import { t } from '@/i18n/translations';
 import { ETHIOPIAN_PROVIDERS, getProviderLabel } from '@/utils/ethiopianProviders';
 import { parsePaymentSMS } from '@/services/smsParser';
 import { toCents } from '@/utils/money';
 
-const COPY: Record<Language, { listenPrefix: string; offlineWarn: string; timeout: string; retry: string; refPh: string; refErr: string; helperBtn: string; helperWarn: string; ownerBtn: string }> = {
-  am: { listenPrefix: 'SMS በራስ-ሰር በመጠበቅ ላይ...', offlineWarn: 'ያለ ኢንተርኔት: የተላከው ብር ከትክክለኛው ባንክ/ዋሌት መግባቱን በስልክዎ ያረጋግጡ', timeout: 'ጊዜው አልፏል — Transaction ID (Ref) ወይም SMS ያስገቡ', retry: 'እንደገና ጠብቅ', refPh: 'Transaction ID ወይም SMS ይለጥፉ...', refErr: 'ትክክለኛ Transaction ID (5–20) ወይም ተመሳሳይ የብር SMS ያስገቡ', helperBtn: 'በረዳት ተረጋግጧል (ያለ ሲስተም)', helperWarn: 'በረዳት የተረጋገጠ ሽያጭ በባለቤት ሪፖርት ይታያል', ownerBtn: 'በባለቤት ተረጋግጧል' },
-  om: { listenPrefix: 'SMS ofumaan eegaa jira...', offlineWarn: 'Intarneetii malee: Maallaqni sirriin baankii/waaleetii filatameen galuu isaa mirkaneessi', timeout: 'Yeroon dhumateera — Transaction ID ykn SMS galchi', retry: 'Irra Deebiʼi', refPh: 'Transaction ID ykn SMS galchi...', refErr: 'Transaction ID sirrii (5–20) ykn ergaa SMS sirrii galchi', helperBtn: 'Gargaaraadhaan Mirkanaaʼe', helperWarn: 'Gurgurtaan gargaaraadhaan mirkanaaʼe gabaasa abbaa irratti mulʼata', ownerBtn: 'Abbaa Suuqiitiin Mirkanaaʼe' },
-  ti: { listenPrefix: 'SMS ብኣውቶማቲክ ይጽበ ኣሎ...', offlineWarn: 'ብዘይ ኢንተርነት: ዝተላእከ ገንዘብ ብቕኑዕ ባንኪ/ዋሌት ምእታዉ ብስልክኹም ኣረጋግጹ', timeout: 'ግዜ ወዲኡ — Transaction ID ወይ SMS ኣእቱ', retry: 'ደጊምካ ተጸበ', refPh: 'Transaction ID ወይ SMS ኣእቱ...', refErr: 'ቅኑዕ Transaction ID (5–20) ወይ ተመሳሳሊ SMS ኣእቱ', helperBtn: 'ብሓጋዚ ተረጋጊጹ (ብዘይ ሲስተም)', helperWarn: 'ብሓጋዚ ዝተረጋገጸ መሸጣ ኣብ ጸብጻብ ዋና ይረኣይ', ownerBtn: 'ብዋና ዱካን ተረጋጊጹ' },
-  en: { listenPrefix: 'Auto-listening for SMS...', offlineWarn: 'Offline: Verify on your phone that exact Birr arrived from the selected Bank/Wallet', timeout: 'Timed out — Enter Transaction ID (Ref) or paste SMS', retry: 'Retry', refPh: 'Transaction ID or paste Telebirr/CBE SMS...', refErr: 'Enter valid Transaction ID (5–20 chars) or matching SMS', helperBtn: 'Confirmed by Helper (Manual)', helperWarn: 'Helper-confirmed sales are tagged in Owner Reports', ownerBtn: 'Confirmed by Owner' },
+const COPY: Record<Language, { offlineWarn: string; refPh: string; refErr: string; amountMismatchErr: string; helperBtn: string; helperWarn: string; ownerBtn: string }> = {
+  am: { offlineWarn: 'ያለ ኢንተርኔት: የተላከው ብር ከትክክለኛው ባንክ/ዋሌት መግባቱን በስልክዎ ያረጋግጡ', refPh: 'Transaction ID ወይም SMS ይለጥፉ...', refErr: 'ትክክለኛ Transaction ID ወይም SMS ያስገቡ', amountMismatchErr: 'በSMS ውስጥ ያለው የብር መጠን ከሽያጩ ጋር አይመሳሰልም!', helperBtn: 'በረዳት ተረጋግጧል (ያለ ሲስተም)', helperWarn: 'በረዳት የተረጋገጠ ሽያጭ በባለቤት ሪፖርት ይታያል', ownerBtn: 'በባለቤት ተረጋግጧል' },
+  om: { offlineWarn: 'Intarneetii malee: Maallaqni sirriin baankii/waaleetii filatameen galuu isaa mirkaneessi', refPh: 'Transaction ID ykn SMS galchi...', refErr: 'Transaction ID sirrii ykn ergaa SMS sirrii galchi', amountMismatchErr: 'Hamma maallaqaa SMS keessaa gatii gurgurtaa waliin wal hin simu!', helperBtn: 'Gargaaraadhaan Mirkanaaʼe', helperWarn: 'Gurgurtaan gargaaraadhaan mirkanaaʼe gabaasa abbaa irratti mulʼata', ownerBtn: 'Abbaa Suuqiitiin Mirkanaaʼe' },
+  ti: { offlineWarn: 'ብዘይ ኢንተርነት: ዝተላእከ ገንዘብ ብቕኑዕ ባንኪ/ዋሌት ምእታዉ ብስልክኹም ኣረጋግጹ', refPh: 'Transaction ID ወይ SMS ኣእቱ...', refErr: 'ቅኑዕ Transaction ID ወይ SMS ኣእቱ', amountMismatchErr: 'ኣብ SMS ዘሎ መጠን ገንዘብ ምስ መሸጣ ኣይሰማማዕን!', helperBtn: 'ብሓጋዚ ተረጋጊጹ (ብዘይ ሲስተም)', helperWarn: 'ብሓጋዚ ዝተረጋገጸ መሸጣ ኣብ ጸብጻብ ዋና ይረኣይ', ownerBtn: 'ብዋና ዱካን ተረጋጊጹ' },
+  en: { offlineWarn: 'Offline: Confirm on your phone that exact Birr arrived from the selected Bank/Wallet', refPh: 'Paste Telebirr/CBE SMS or Transaction ID...', refErr: 'Enter a valid Transaction ID or official payment SMS', amountMismatchErr: 'SMS amount does not match the sale total!', helperBtn: 'Confirmed by Helper (Manual)', helperWarn: 'Helper-confirmed sales are flagged in Owner Reports', ownerBtn: 'Confirmed by Owner' },
 };
 
 const subNet = (cb: () => void) => { window.addEventListener('online', cb); window.addEventListener('offline', cb); return () => { window.removeEventListener('online', cb); window.removeEventListener('offline', cb); }; };
+
+function isValidEthiopianTxnRef(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  const clean = trimmed.toUpperCase();
+  if (!/^[A-Z0-9]{8,20}$/.test(clean)) return null;
+  const hasAlphaNum = /[A-Z]/.test(clean) && /\d/.test(clean);
+  const isOfficialNumericReceipt = /^\d{10,16}$/.test(clean);
+  return hasAlphaNum || isOfficialNumericReceipt ? clean : null;
+}
 
 interface DigitalVerifyDrawerProps {
   lang: Language;
@@ -27,31 +37,32 @@ interface DigitalVerifyDrawerProps {
 
 export function DigitalVerifyDrawer({ lang, role = 'owner', amount, onSuccess, onCancel }: DigitalVerifyDrawerProps) {
   const [provider, setProvider] = useState<string>('Telebirr');
-  const [secondsLeft, setSecondsLeft] = useState<number>(30);
   const [refInput, setRefInput] = useState('');
-  const [refErr, setRefErr] = useState(false);
+  const [refErr, setRefErr] = useState<string | null>(null);
   const isOnline = useSyncExternalStore(subNet, () => navigator.onLine, () => true);
 
   const copy = COPY[lang];
   const activeLabel = getProviderLabel(provider, lang);
 
-  useEffect(() => {
-    if (!isOnline || secondsLeft <= 0) return;
-    const timer = window.setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [isOnline, secondsLeft]);
-
   const handleRefVerify = (e: React.FormEvent) => {
     e.preventDefault();
+    setRefErr(null);
     const senderKey = provider.toLowerCase().startsWith('cbe') ? 'cbe' : provider.toLowerCase().includes('mpesa') ? 'mpesa' : 'telebirr';
     const parsed = parsePaymentSMS(senderKey, refInput);
-    if (parsed && toCents(parsed.amount) === toCents(amount)) {
+    if (parsed) {
+      if (toCents(parsed.amount) !== toCents(amount)) {
+        setRefErr(copy.amountMismatchErr);
+        return;
+      }
       onSuccess(parsed.provider, parsed.txnRef, 'auto_sms');
       return;
     }
-    const cleanRef = refInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (cleanRef.length < 5 || cleanRef.length > 20) { setRefErr(true); return; }
-    onSuccess(senderKey, `SYS-${cleanRef}`, 'auto_sms');
+    const validRef = isValidEthiopianTxnRef(refInput);
+    if (!validRef) {
+      setRefErr(copy.refErr);
+      return;
+    }
+    onSuccess(senderKey, `SYS-${validRef}`, 'auto_sms');
   };
 
   return (
@@ -63,7 +74,7 @@ export function DigitalVerifyDrawer({ lang, role = 'owner', amount, onSuccess, o
 
       <div className="relative">
         <Building2 className="absolute left-2.5 top-3 h-3.5 w-3.5 text-slate-400" />
-        <select aria-label="Provider" value={provider} onChange={(e) => { setProvider(e.target.value); setSecondsLeft(30); setRefErr(false); }} className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white py-2 pl-8 pr-2 text-xs font-bold text-slate-900">
+        <select aria-label="Provider" value={provider} onChange={(e) => { setProvider(e.target.value); setRefErr(null); }} className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white py-2 pl-8 pr-2 text-xs font-bold text-slate-900">
           {ETHIOPIAN_PROVIDERS.map((b) => <option key={b.id} value={b.id}>{b.labels[lang]}</option>)}
         </select>
       </div>
@@ -75,23 +86,11 @@ export function DigitalVerifyDrawer({ lang, role = 'owner', amount, onSuccess, o
         </div>
       ) : (
         <>
-          {secondsLeft > 0 ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-xs font-bold text-sky-900">
-              <span className="flex items-center gap-2 min-w-0 truncate"><Loader2 className="h-4 w-4 shrink-0 animate-spin text-sky-600" /> <span className="truncate">{activeLabel} {copy.listenPrefix}</span></span>
-              <span className="shrink-0 rounded-lg bg-sky-600 px-2 py-0.5 text-[11px] font-extrabold text-white">{secondsLeft}s</span>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-2.5 py-2 text-[11px] font-bold text-amber-900">
-              <span>{copy.timeout}</span>
-              <button type="button" onClick={() => setSecondsLeft(30)} className="shrink-0 flex items-center gap-1 rounded-lg bg-amber-600 px-2 py-1 text-[10px] font-extrabold text-white"><RefreshCw className="h-3 w-3" /> {copy.retry}</button>
-            </div>
-          )}
-
           <div className="relative">
             <KeyRound className="absolute left-2.5 top-3 h-3.5 w-3.5 text-slate-400" />
-            <input type="text" placeholder={copy.refPh} value={refInput} onChange={(e) => { setRefErr(false); setRefInput(e.target.value); }} className={`w-full min-h-[40px] rounded-xl border py-2 pl-8 pr-2.5 text-xs font-extrabold ${refErr ? 'border-rose-500 bg-rose-50/30' : 'border-slate-300 bg-white'}`} />
+            <input type="text" placeholder={copy.refPh} value={refInput} onChange={(e) => { setRefErr(null); setRefInput(e.target.value); }} className={`w-full min-h-[40px] rounded-xl border py-2 pl-8 pr-2.5 text-xs font-extrabold ${refErr ? 'border-rose-500 bg-rose-50/30' : 'border-slate-300 bg-white'}`} />
           </div>
-          {refErr && <p className="text-xs font-bold text-rose-600">{copy.refErr}</p>}
+          {refErr && <p role="alert" className="text-xs font-bold text-rose-600">{refErr}</p>}
         </>
       )}
 
