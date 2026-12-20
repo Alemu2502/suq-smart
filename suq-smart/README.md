@@ -1,220 +1,189 @@
-# SuqSmart (ሱቅ ስማርት) — Offline-First Retail POS and Telegram Reports
+# SuqSmart (ሱቅ ስማርት) — Offline-First Retail POS & Credit / Loan Ledger
 
-[![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black?style=flat&logo=next.js)](https://nextjs.org/)
-[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-Hono-F38020?style=flat&logo=cloudflare)](https://workers.cloudflare.com/)
-[![Neon PostgreSQL](https://img.shields.io/badge/Neon-Serverless_Postgres-00E599?style=flat&logo=postgresql)](https://neon.tech/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x_Strict-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
-[![PWA Ready](https://img.shields.io/badge/PWA-Cross_Platform-047857?style=flat&logo=pwa)](https://web.dev/progressive-web-apps/)
-[![Telegram Bot](https://img.shields.io/badge/Telegram_Bot-@suqsmart__addis__bot-24A1DE?style=flat&logo=telegram)](https://t.me/suqsmart_addis_bot)
+[![Next.js](https://shields.io)](https://nextjs.org)
+[![Cloudflare Workers](https://shields.io)](https://cloudflare.com)
+[![Neon PostgreSQL](https://shields.io)](https://neon.tech)
+[![TypeScript](https://shields.io)](https://typescriptlang.org)
 
-> **Production-grade, offline-first Point of Sale (POS), Dubie/Bidr credit ledger, and Telegram daily/weekly business report engine engineered specifically for Ethiopian retail merchants.** Built to withstand intermittent 2G/3G connectivity, frequent power fluctuations, and bilingual retail operations in **Amharic (አማርኛ), Afaan Oromoo, Tigrinya (ትግርኛ), and English**.
+> **Offline-first Point of Sale (POS) and Credit / Loan ledger engineered for Ethiopian retail merchants.** Built to operate reliably across intermittent connectivity in **Amharic (አማርኛ), Afaan Oromoo, Tigrinya (ትግርኛ), and English**.
 
 ---
 
-## 1. Full-Stack Edge Architecture
+## Quick Navigation
 
-SuqSmart couples a zero-`localStorage` PWA client deployed on **Netlify** with an ultra-low latency serverless edge API running on **Cloudflare Workers** powered by **Hono** and **Neon Serverless PostgreSQL**.
+- [1. Live Deployment & Demo Mode](#1-live-deployment--demo-mode)
+- [2. System Architecture](#2-system-architecture)
+- [3. Core Implemented Capabilities](#3-core-implemented-capabilities)
+- [4. Current Limitations & Planned Roadmap](#4-current-limitations--planned-roadmap)
+- [5. Tech Stack](#5-tech-stack)
+- [6. Local Development Setup](#6-local-development-setup)
+- [7. Production Deployment](#7-production-deployment)
+
+---
+
+## 1. Live Deployment & Demo Mode
+
+- **Live Web App (PWA):** https://suq-smart.netlify.app
+- **Telegram Bot:** `@suqsmart_addis_bot`
+- **1-Click Demo Mode:** Open https://suq-smart.netlify.app and click **Try Live Demo** to test pre-seeded Ethiopian retail inventory, sales, and customer credit/loan workflows locally in your browser without creating an account or modifying cloud records.
+
+---
+
+## 2. System Architecture
+
+SuqSmart pairs an IndexedDB-backed Next.js Progressive Web App (`nextjs-app`) with a Cloudflare Workers + Hono REST API (`backend-api`) and Neon Serverless PostgreSQL.
 
 ```mermaid
 flowchart TD
-    subgraph Client["Merchant Device (Offline-First PWA on Netlify)"]
-        UI["5 Touch-First Tabs (Sell / Dubie / Stock / Reports / Profile)"]
-        PWA["PWA Install (1-Click Android/Chrome + 2-Step iOS Safari)"]
-        Crypto["Cryptographic RBAC (Web Crypto SHA-256 + Salt/Pepper)"]
-        IDB[("IndexedDB Queue & Storage (idbStorage.ts)")]
-        Outbox["Outbox Event Queue (syncEngine.ts)"]
-        
-        UI --> Crypto
-        Crypto --> IDB
+    subgraph Client["Merchant Device (Next.js PWA)"]
+        UI["POS Workspace (Sell / Credit & Loan / Stock / Reports / Profile)"]
+        Auth["Local Cryptographic PIN Lock & RBAC"]
+        IDB[("Browser IndexedDB")]
+        Outbox["Transactional Outbox Queue"]
+        UI --> Auth
+        Auth --> IDB
         UI --> IDB
         IDB --> Outbox
-        UI -.-> PWA
     end
 
-    subgraph Network["Network Layer (Auto-Reconnection & Reporting)"]
-        OnlineCheck{"Online & API Configured?"}
-        Outbox --> OnlineCheck
+    subgraph Proxy["Same-Origin Server Proxy"]
+        BackendProxy["HttpOnly Session Cookie + Device ID Proxy"]
     end
 
-    subgraph Cloudflare["Edge Gateway (Cloudflare Workers)"]
-        Hono["Hono Framework API Router"]
-        SecurityMW["Security Headers + Dynamic Origin CORS"]
-        ZodVal["Zod Strict Schema Validation"]
-        SyncCtrl["POST /api/sync/push"]
-        TgCtrl["POST /api/telegram/webhook"]
-        AiCtrl["POST /api/ai/scan-ledger"]
-        
-        OnlineCheck -- "Batched Push (Device ID)" --> SecurityMW
-        SecurityMW --> Hono
-        Hono --> ZodVal
-        ZodVal --> SyncCtrl
-        Hono --> TgCtrl
-        Hono --> AiCtrl
+    subgraph Worker["Cloudflare Workers (Hono + Zod)"]
+        AuthAPI["Authentication, Sessions & Telegram OTP"]
+        SyncAPI["Idempotent Cloud Sync (Push & Pull)"]
+        BotAPI["Telegram Bot Webhook (12 Commands)"]
+        CronJob["Nightly Summary Scheduler (8:00 PM EAT)"]
+        ScanAPI["AI Ledger Image Extraction"]
     end
 
-    subgraph Telegram["Telegram Bot Platform"]
-        Bot["@suqsmart_addis_bot (12 commands, 4 languages)"]
-        TgCtrl -.-> Bot
+    subgraph Neon["Neon Serverless PostgreSQL"]
+        DB[("Multi-Tenant Relational Database & Idempotency Log")]
     end
 
-    subgraph Neon["Data Layer (Neon Serverless PostgreSQL)"]
-        Tx["ACID Database Transaction"]
-        EventDedupe[("processed_outbox_events (ON CONFLICT DO NOTHING)")]
-        RelationalTables[("shops, products, sales, customers, expenses, payment_verifications, telegram_chat_settings, telegram_pending_links")]
-        
-        SyncCtrl --> Tx
-        TgCtrl --> Tx
-        Tx --> EventDedupe
-        EventDedupe -- "If Event Not Processed" --> RelationalTables
-    end
-```
+    Outbox --> BackendProxy
+    BackendProxy --> AuthAPI
+    BackendProxy --> SyncAPI
+    AuthAPI --> DB
+    SyncAPI --> DB
+    BotAPI --> DB
+    CronJob --> DB
+
+
+
+3. Core Implemented Capabilities
+
+
+1-Click Browser-Isolated Demo Mode
+
+• Launches immediately via Try Live Demo with zero registration required.
+• Populates realistic Ethiopian retail products, sales, expenses, and customer credit/loan balances strictly inside local browser IndexedDB, isolated from cloud synchronization.
+
+Registration, Telegram OTP & Device Verification
+
+• Shop Registration: Collects shop details, Ethiopian phone number (09... / 07... / +251...), account password, and separate Owner and Helper PINs, requiring 6-digit Telegram OTP verification before sign-in.
+• Unrecognized Device Challenge: Signing in from a new browser or device triggers a Telegram OTP check before issuing an HttpOnly; SameSite=Strict session cookie and hydrating cloud state into IndexedDB.
+• Rate Limiting: Sign-ins, OTP requests, OTP verification, password changes, and PIN resets enforce persistent database-backed throttling and temporary lockout.
+
+Owner Security & Role-Based Access Control (RBAC)
+
+• Cryptographic Hashing: Passwords and 4-digit PINs are hashed with Web Crypto PBKDF2-SHA256 (100,000 iterations), random per-record salts, and constant-time comparison.
+• Credential Management: Owners can change their account password (revoking other active sessions), reset the Helper PIN, and recover a forgotten Owner PIN or password via Telegram OTP or current credentials.
+• Helper Isolation: Helper sessions restrict access to wholesale buying costs, net profit figures, PDF financial reports, voiding sales, direct balance overrides, and security settings on both the client UI and server sync endpoints.
+
+Dual-Ledger Credit (ዱቤ) & Loan (ብድር) Management
+
+• Tracks itemized goods credit (ዱቤ) separately from standalone cash or digital loans (ብድር) per customer.
+• Maintains timestamped, role-attributed history for every credit entry, partial payment, and adjustment, with one-tap Telegram/SMS reminders and printable PDF statements.
+
+Telegram Bot & Automated Nightly Reports
+
+• Links registered shops via /start (contact sharing or one-time link code) with webhook secret verification.
+• Supports 12 native bot commands across Amharic, Afaan Oromoo, Tigrinya, and English: /start, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang, /menu, and /help.
+• Runs a daily scheduled job at 8:00 PM EAT (0 17 * * * UTC) to deliver automated sales, expense, credit collection, and net profit summaries to linked shop owners.
+
+Offline Sync, Exact Currency Math & Notebook Scanner
+
+• Idempotent Cloud Sync: Commits outbox batches inside PostgreSQL transactions with event-ID deduplication so retries never duplicate sales or double-deduct inventory.
+• Exact Birr (ETB) Arithmetic: Uses integer-cent calculations in the client and NUMERIC(12, 2) in PostgreSQL to prevent floating-point rounding drift.
+• Digital Payment Reference Check: Supports 30 Ethiopian banks and mobile wallets with SMS/Transaction ID validation and explicit Owner/Helper manual confirmation.
+• Notebook / Invoice Scanner: Supports camera capture, photo upload via Gemini Vision, and an offline manual/pasted line parser with a review step before importing items into stock.
+
+
 
 ---
 
-## 2. Senior Reference Implementation Highlights
+## 4. Current Limitations & Planned Roadmap
 
-The codebase is engineered to senior architectural standards with crisp, high-signal JSDoc comments documenting five non-obvious engineering decisions:
+To keep documentation aligned with actual implementation, the following items are not yet complete and are planned for upcoming releases:
 
-1. **IndexedDB Serialized Write Queue (`idbStorage.ts`)**:
-   Promise-chained queue execution guarantees that overlapping asynchronous writes never collide, preventing transaction aborts and race-condition data corruption.
-2. **Integer-Cent Fixed-Precision Currency Engine (`utils/money.ts`)**:
-   All monetary calculations (sales, net profit, credit lines, partial payments) are converted to integer cents (`Math.round(amount * 100)`), eliminating IEEE-754 binary floating-point drift (e.g. `0.1 + 0.2 !== 0.3`).
-3. **Constant-Time Bitwise XOR PIN Comparison (`utils/pinCrypto.ts`)**:
-   Credential verification iterates through every character of equal-length SHA-256 digests using bitwise XOR (`diff |= a.charCodeAt(i) ^ b.charCodeAt(i)`), neutralising timing side-channel attacks.
-4. **Idempotent ON CONFLICT Outbox Batch Ingestion (`backend-api/src/db/syncRepository.ts`)**:
-   Server-side event claiming in `processed_outbox_events` atomically prevents retried offline batches or network replay storms from double-applying ledger mutations.
-5. **Exact Julian Day Number Ethiopian Calendar Math (`utils/ethiopianDate.ts`)**:
-   Converts Gregorian timestamps to the Ethiopian Calendar (ዓ.ም / ዓመተ ምሕረት) via astronomical intercalary Julian Day Number mathematics, avoiding approximate month-offset drift.
-
----
-
-## 3. Core Functionality & Edge-Case Reliability
-
-### True IndexedDB Persistence on Page Reload (F5)
-- Active session state (`active_session_role`) is safely preserved in IndexedDB metadata. Reloading the browser (F5) never overwrites existing records or wipes unpushed outbox mutations.
-- State mutation functions (`setAndSave`) are guarded against execution prior to store hydration (`isLoaded === true`), preventing accidental initialisation overwrites.
-
-### Credit Math: `recordCreditPay` vs. `editDebt`
-- **Partial Payments (`recordCreditPay`)**: Subtracted cleanly using integer-cent subtraction (`subMoney`). Zero-balance customers remain preserved in the customer database for future credit cycles.
-- **Direct Balance Edits (`editDebt`)**: Replace the remaining balance using integer-cent math and append a signed `Balance Adjustment` entry to the customer ledger. These overrides remain distinct from recorded payments.
-
-### Telegram bot commands
-- Profile and Reports link to the bot; reports are requested from the bot chat rather than sent redundantly from the Reports screen.
-- `/start <referralCode>` links an existing shop to its Telegram chat; if the shop has not synced yet, its link is held until sync completes. `/help`, `/menu`, `/daily`, `/weekly`, `/monthly`, `/alltime`, `/custom YYYY-MM-DD YYYY-MM-DD`, `/credit`, `/stock`, `/expenses`, and `/lang` are supported in Amharic, Afaan Oromoo, Tigrinya, and English.
-- `/menu` and `/help` show inline buttons for all 12 bot commands. Language preferences are stored in both `telegram_chat_settings` and `shops.language`.
-
-### Ledger photo scanning
-- The app captures a notebook/receipt photo and posts it to `/api/ai/scan-ledger`. Configure `AI_SCAN_API_URL` on the Worker to enable extraction; the service expects `{ "rows": [{ "name": "...", "qty": 1, "buyingCost": 1, "sellingPrice": 1 }] }`.
-- When the extraction service is not configured or available, the app opens an editable row for manual entry. Uploaded images are forwarded only to the explicitly configured endpoint.
+1. **Direct Telebirr / Bank Merchant Webhook Verification (In Progress):**
+   - Digital payments currently rely on selecting the bank/wallet provider, validating the pasted payment SMS or transaction reference format, and explicit Owner/Helper confirmation.
+   - **Planned:** Server-to-server webhook integration with Telebirr and CBE Merchant APIs to verify transaction references and amounts automatically against provider records.
+2. **Handwritten Amharic Notebook Preprocessing:**
+   - Printed receipts and structured line input extract reliably, while noisy handwritten Amharic notebooks still require careful review in the confirmation modal before import.
+   - **Planned:** Client-side contrast normalization, deskewing, and specialized Ethiopic receipt fine-tuning.
+3. **Automated Test Suite & CI Pipeline:**
+   - Automated unit, integration, and end-to-end tests are not yet included in the repository.
+   - **Planned:** Adding unit tests for currency math, cryptographic hashing, and SMS parsing, plus end-to-end offline sync tests and GitHub Actions CI checks.
+4. **Multi-Branch Inventory & Supplier Ledgers:**
+   - The current release models single-shop inventory and customer credit/loan ledgers.
+   - **Planned:** Multi-branch stock transfers and supplier payable tracking.
 
 ---
 
-## 4. World-Class UI/UX & Cross-Platform PWA
+## 5. Tech Stack
 
-### Responsive Design (360px to 1440px)
-- Pixel-perfect typography and touch ergonomics across AuthGate and all 5 tabs: **Sell**, **Credit / Dubie**, **Stock**, **Reports**, and **Profile**.
-- Safe-area inset handling for modern mobile viewports (iOS Safari navigation bars and Android gestures).
-
-### Cross-Platform PWA Installation (`InstallAppModal.tsx`)
-- **Android / Chrome / Edge**: Captures native `beforeinstallprompt`; the prominent "Install App" button opens the native install prompt when available.
-- **iOS Safari**: Automatically detects iOS devices and shows an intuitive 2-step visual guide after the install button is tapped:
-  1. *Tap the Share icon in the Safari toolbar*
-  2. *Select "Add to Home Screen"*
-- **Service Worker (`public/sw.js`)**: Pre-caches application shell, icons, and webmanifest for instant offline launch.
-
-### Privacy & Clean Onboarding
-- The root screen supports account sign-in and shop registration with email or Ethiopian phone plus password.
-- Owner PIN recovery verifies the shop account password server-side; cashier PIN resets are owner-managed.
-- Demo data and shop PIN records are isolated from real shops. Demo PINs are `1234` (Owner) and `0000` (Staff); PIN changes are disabled in Demo Mode.
-- `/lock` is available only after a shop profile has been saved on the device.
-
-### Four-language interface
-The interface supports **Amharic (አማርኛ)**, **Afaan Oromoo**, **Tigrinya (ትግርኛ)**, and **English**.
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend PWA** | Next.js 16 (App Router), React 19, TypeScript (Strict), Tailwind CSS v4, IndexedDB, Web Crypto API |
+| **Edge Backend** | Cloudflare Workers, Hono, TypeScript, Zod, Wrangler Cron Triggers |
+| **Database** | Neon Serverless PostgreSQL |
+| **Integrations** | Telegram Bot API (Webhooks, Menu Commands, OTP Delivery), Google Gemini Vision API |
+| **Hosting** | Netlify (Frontend & Same-Origin Proxy) & Cloudflare Workers (Edge API) |
 
 ---
 
-## 5. Runtime configuration
+## 6. Local Development Setup
 
-Set the Worker secrets and apply all database migrations before enabling account auth, Telegram linking, or reports:
+### Prerequisites
+- Node.js 25
+- A [Neon](https://neon.tech) PostgreSQL database with the SQL migrations in `backend-api/migrations` applied in order
+- A Telegram Bot token from `@BotFather`
 
-```powershell
-Set-Location backend-api
+### 1. Backend Edge API (`backend-api`)
+```bash
+cd backend-api
+npm install
+cp .dev.vars.example .dev.vars   # Configure DATABASE_URL, CORS_ORIGIN, TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME
+npm run typecheck
+npm run dev                      # Starts local worker on http://localhost:8787
+
+2. Frontend PWA (nextjs-app)
+
+cd nextjs-app
+npm install
+cp .env.example .env.local       # Configure NEXT_PUBLIC_API_URL and NEXT_PUBLIC_TELEGRAM_BOT_USERNAME
+npm run typecheck
+npm run build
+npm run dev                      # Starts local app on http://localhost:3000
+
+
+
+## 7. Production Deployment
+
+### Backend Edge API (Cloudflare Workers)
+```bash
+cd backend-api
 npx wrangler secret put DATABASE_URL
+npx wrangler secret put CORS_ORIGIN
 npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_BOT_USERNAME
 npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-npx wrangler secret put AI_SCAN_API_URL
 npx wrangler secret put AI_SCAN_API_KEY
-```
+npm run deploy
 
-Set `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` in the web build to override the default bot username. Set `NEXT_PUBLIC_API_URL` to the Worker origin; the Next.js backend proxy uses it for authentication and sync. Apply `backend-api/migrations/0005_shop_auth.sql` to add account credentials, sessions, and login throttling. Account passwords are stored as salted PBKDF2 hashes; browser sessions use HttpOnly cookies. The AI scan endpoint and API key are optional; without them, users can complete the import manually.
-
-## 6. Directory Structure
-
-```
-suq-smart/
-├── netlify.toml                               # Netlify headers & routing configuration
-├── README.md                                  # Production architecture guide
-├── backend-api/                               # Cloudflare Workers + Hono Backend
-│   ├── migrations/
-│   │   ├── 0001_init.sql
-│   │   ├── 0002_telegram_bot.sql
-│   │   ├── 0003_telegram_pending_links.sql
-│   │   └── 0004_shop_language.sql
-│   ├── src/
-│   │   ├── controllers/                       # Health, sync, Telegram, and AI scan handlers
-│   │   ├── db/                                # Neon client & sync repository
-│   │   ├── middleware/                        # Security headers, CORS & error handlers
-│   │   ├── routes/                            # Hono routers
-│   │   ├── schemas/                           # Zod validation schemas
-│   │   ├── services/                          # Sync, Telegram bot, and AI scan services
-│   │   ├── types/                             # Environment bindings
-│   │   └── index.ts                           # Serverless entrypoint
-│   ├── wrangler.toml                          # Worker configuration
-│   └── package.json
-└── nextjs-app/                                # Offline-First Next.js PWA
-    ├── public/
-    │   ├── manifest.webmanifest               # PWA Web App Manifest
-    │   └── sw.js                              # Service worker asset cache
-    ├── src/
-    │   ├── app/
-    │   │   ├── api/ai/scan-ledger/            # Next.js AI scan proxy
-    │   │   ├── layout.tsx                     # PWA metadata & manifest links
-    │   │   ├── page.tsx                       # Master hydrated POS state coordinator
-    │   │   └── globals.css
-    │   ├── components/pos/                    # Touch-optimised POS components
-    │   │   ├── AuthGate.tsx                   # Lock screen & registration gateway
-    │   │   ├── InstallAppModal.tsx            # Android & iOS Safari PWA install guide
-    │   │   ├── SellWorkspace.tsx              # Cart & keypad transaction workflow
-    │   │   ├── CreditLedgerTab.tsx            # Dubie & Bidr credit accounts
-    │   │   ├── StockManagerTab.tsx            # Inventory & price manager
-    │   │   ├── ReportsExpensesTab.tsx         # Financial summaries and PDF export
-    │   │   └── ProfileSubscriptionTab.tsx     # Tier manager & Telegram bot configuration
-    │   ├── db/
-    │   │   ├── idbStorage.ts                  # Serialized IndexedDB transaction queue
-    │   │   └── syncEngine.ts                  # Outbox event manager & network flusher
-    │   ├── i18n/                              # 4-Language dictionary (am, om, ti, en)
-    │   ├── types/pos.ts                       # Strict domain TypeScript interfaces
-    │   └── utils/                             # Fixed-precision math, Web Crypto & calendar
-    └── package.json
-```
-
----
-
-## 7. Verification & Build Gate
-
-```powershell
-# Verify Frontend
-Set-Location nextjs-app
-npm run typecheck
-npm run lint
-npm run build
-
-# Verify Backend
-Set-Location ..\backend-api
-npm run typecheck
-npm run lint
-npm run build
-```
 
 ---
 

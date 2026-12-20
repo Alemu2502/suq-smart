@@ -3,6 +3,9 @@ main = "src/index.ts"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
+[triggers]
+crons = ["0 17 * * *"]
+
 # Set Worker secrets in production via:
 # wrangler secret put DATABASE_URL
 # wrangler secret put CORS_ORIGIN

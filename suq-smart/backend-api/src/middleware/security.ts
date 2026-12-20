@@ -12,19 +12,19 @@ export const securityHeadersMiddleware: MiddlewareHandler<AppEnv> = async (c, ne
 };
 
 export const strictCorsMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const rawOrigins = c.env.CORS_ORIGIN ?? 'http://localhost:3000';
-  const allowList = rawOrigins
+  const allowList = (c.env.CORS_ORIGIN ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
 
   const middleware = cors({
     origin: (requestOrigin) => {
-      if (!requestOrigin) return allowList[0] ?? 'http://localhost:3000';
+      if (!requestOrigin) return allowList[0] ?? '';
       return allowList.includes(requestOrigin) ? requestOrigin : '';
     },
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'X-Device-Id'],
+    credentials: true,
     maxAge: 86400,
   });
 

@@ -1,6 +1,8 @@
 import type { PoolClient } from '@neondatabase/serverless';
+import { AppError } from '../middleware/errorHandler';
 import {
   customerPayloadSchema,
+  deleteRecordPayloadSchema,
   expensePayloadSchema,
   paymentVerificationPayloadSchema,
   productPayloadSchema,
@@ -8,10 +10,8 @@ import {
   shopPayloadSchema,
 } from '../schemas/sync.schema';
 
-/**
- * High-Signal Architecture: Idempotent ON CONFLICT event claiming.
- * Prevents retried offline batches or network replays from double-applying ledger mutations.
- */
+export { fetchShopSnapshot } from './syncReaders';
+
 export async function claimOutboxEvent(
   client: PoolClient,
   eventId: string,
@@ -28,74 +28,32 @@ export async function claimOutboxEvent(
   return (result.rowCount ?? 0) > 0;
 }
 
+function assertShopOwnership(payloadShopId: string, sessionShopId: string): void {
+  if (payloadShopId !== sessionShopId) {
+    throw new AppError(403, 'FORBIDDEN_SHOP', 'Sync payload does not match the authenticated shop');
+  }
+}
+
 export async function upsertShop(
   client: PoolClient,
-  deviceId: string,
+  sessionShopId: string,
   rawPayload: unknown
 ): Promise<void> {
   const p = shopPayloadSchema.parse(rawPayload);
-  const referralCode = p.referralCode.trim().toUpperCase();
-  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`telegram-referral:${referralCode}`]);
+  assertShopOwnership(p.id, sessionShopId);
   await client.query(
-    `INSERT INTO shops (id, device_id, shop_name, sub_city, owner_phone, referral_code, tier)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (id) DO UPDATE SET
-       shop_name = EXCLUDED.shop_name,
-       sub_city = EXCLUDED.sub_city,
-       tier = EXCLUDED.tier`,
-    [p.id, p.deviceId ?? deviceId, p.shopName, p.subCity, p.ownerPhone, p.referralCode, p.tier]
-  );
-
-  const pendingTable = await client.query<{ exists: boolean }>(
-    "SELECT to_regclass('public.telegram_pending_links') IS NOT NULL AS exists"
-  );
-  if (!pendingTable.rows[0]?.exists) return;
-
-  const pending = await client.query<{ chat_id: string }>(
-    `SELECT chat_id::text FROM telegram_pending_links
-     WHERE referral_code = $1
-     FOR UPDATE`,
-    [referralCode]
-  );
-  const chatId = pending.rows[0]?.chat_id;
-  if (!chatId) return;
-
-  const linked = await client.query(
-    `UPDATE shops AS target
-     SET telegram_chat_id = $1::bigint
-     WHERE target.id = $2::uuid
-       AND UPPER(target.referral_code) = $3
-       AND (target.telegram_chat_id IS NULL OR target.telegram_chat_id = $1::bigint)
-       AND NOT EXISTS (
-         SELECT 1 FROM shops AS other
-         WHERE other.telegram_chat_id = $1::bigint AND other.id <> target.id
-       )`,
-    [chatId, p.id, referralCode]
-  );
-  if ((linked.rowCount ?? 0) > 0) {
-    await client.query(
-      'DELETE FROM telegram_pending_links WHERE referral_code = $1 AND chat_id = $2::bigint',
-      [referralCode, chatId]
-    );
-    return;
-  }
-
-  await client.query(
-    `DELETE FROM telegram_pending_links AS pending
-     WHERE pending.referral_code = $1
-       AND (
-         EXISTS (SELECT 1 FROM shops WHERE id = $2::uuid AND telegram_chat_id IS NOT NULL)
-         OR EXISTS (
-           SELECT 1 FROM shops
-           WHERE telegram_chat_id = pending.chat_id AND id <> $2::uuid
-         )
-       )`,
-    [referralCode, p.id]
+    `UPDATE shops SET shop_name = $2, sub_city = $3 WHERE id = $1::uuid`,
+    [p.id, p.shopName, p.subCity]
   );
 }
 
-export async function upsertProduct(client: PoolClient, rawPayload: unknown): Promise<void> {
+export async function upsertProduct(
+  client: PoolClient,
+  sessionShopId: string,
+  rawPayload: unknown
+): Promise<void> {
   const p = productPayloadSchema.parse(rawPayload);
+  assertShopOwnership(p.shopId, sessionShopId);
   await client.query(
     `INSERT INTO products (
        id, shop_id, barcode, name_am, name_en, unit,
@@ -120,8 +78,13 @@ export async function upsertProduct(client: PoolClient, rawPayload: unknown): Pr
   );
 }
 
-export async function upsertCustomer(client: PoolClient, rawPayload: unknown): Promise<void> {
+export async function upsertCustomer(
+  client: PoolClient,
+  sessionShopId: string,
+  rawPayload: unknown
+): Promise<void> {
   const p = customerPayloadSchema.parse(rawPayload);
+  assertShopOwnership(p.shopId, sessionShopId);
   await client.query(
     `INSERT INTO customers (id, shop_id, name, phone, total_debt, entries_json, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
@@ -135,8 +98,13 @@ export async function upsertCustomer(client: PoolClient, rawPayload: unknown): P
   );
 }
 
-export async function upsertSale(client: PoolClient, rawPayload: unknown): Promise<void> {
+export async function upsertSale(
+  client: PoolClient,
+  sessionShopId: string,
+  rawPayload: unknown
+): Promise<void> {
   const p = salePayloadSchema.parse(rawPayload);
+  assertShopOwnership(p.shopId, sessionShopId);
   await client.query(
     `INSERT INTO sales (
        id, shop_id, user_id, customer_id, total_amount, total_profit,
@@ -155,8 +123,13 @@ export async function upsertSale(client: PoolClient, rawPayload: unknown): Promi
   );
 }
 
-export async function upsertExpense(client: PoolClient, rawPayload: unknown): Promise<void> {
+export async function upsertExpense(
+  client: PoolClient,
+  sessionShopId: string,
+  rawPayload: unknown
+): Promise<void> {
   const p = expensePayloadSchema.parse(rawPayload);
+  assertShopOwnership(p.shopId, sessionShopId);
   await client.query(
     `INSERT INTO expenses (id, shop_id, label, amount, created_at)
      VALUES ($1, $2, $3, $4, $5)
@@ -169,18 +142,37 @@ export async function upsertExpense(client: PoolClient, rawPayload: unknown): Pr
 
 export async function upsertPaymentVerification(
   client: PoolClient,
+  sessionShopId: string,
   rawPayload: unknown
 ): Promise<void> {
   const p = paymentVerificationPayloadSchema.parse(rawPayload);
+  assertShopOwnership(p.shopId, sessionShopId);
   await client.query(
     `INSERT INTO payment_verifications (
        id, shop_id, sale_id, provider, txn_ref, sender_phone, amount, verify_mode, received_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     SELECT $1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9
+     WHERE EXISTS (
+       SELECT 1 FROM sales WHERE id = $3::uuid AND shop_id = $2::uuid
+     )
      ON CONFLICT (id) DO NOTHING`,
     [
       p.id, p.shopId, p.saleId, p.provider, p.txnRef,
       p.senderPhone ?? null, p.amount.toFixed(2), p.verifyMode, p.receivedAt,
     ]
+  );
+}
+
+export async function deleteShopRecord(
+  client: PoolClient,
+  sessionShopId: string,
+  tableName: 'products' | 'customers' | 'expenses',
+  rawPayload: unknown
+): Promise<void> {
+  const p = deleteRecordPayloadSchema.parse(rawPayload);
+  assertShopOwnership(p.shopId, sessionShopId);
+  await client.query(
+    `DELETE FROM ${tableName} WHERE id = $1::uuid AND shop_id = $2::uuid`,
+    [p.id, p.shopId]
   );
 }

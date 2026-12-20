@@ -17,7 +17,7 @@ export const outboxEventSchema = z.object({
   id: uuidSchema,
   tableName: outboxTableSchema,
   recordId: uuidSchema,
-  operation: z.enum(['INSERT', 'UPDATE']),
+  operation: z.enum(['INSERT', 'UPDATE', 'DELETE']),
   payloadJson: z.string().min(2).max(65536),
   createdAt: z.string().datetime({ offset: true }).or(z.string().min(10)),
   synced: z.union([z.literal(0), z.literal(1)]).optional(),
@@ -33,7 +33,7 @@ export const shopPayloadSchema = z.object({
   shopName: z.string().min(1).max(150),
   subCity: z.string().min(1).max(80).default('Addis Ababa'),
   ownerPhone: z.string().min(8).max(20),
-  referralCode: z.string().min(3).max(20),
+  referralCode: z.string().min(3).max(20).optional(),
   tier: z.enum(['starter', 'pro']).default('starter'),
 });
 
@@ -92,6 +92,11 @@ export const paymentVerificationPayloadSchema = z.object({
   amount: z.number().positive(),
   verifyMode: z.enum(['auto_sms', 'manual_override']),
   receivedAt: z.string(),
+});
+
+export const deleteRecordPayloadSchema = z.object({
+  id: uuidSchema,
+  shopId: uuidSchema,
 });
 
 export type OutboxEventInput = z.infer<typeof outboxEventSchema>;

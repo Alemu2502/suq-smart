@@ -1,6 +1,8 @@
-import { withTransaction } from '../db/client';
+import { withDbClient, withTransaction } from '../db/client';
 import {
   claimOutboxEvent,
+  deleteShopRecord,
+  fetchShopSnapshot,
   upsertCustomer,
   upsertExpense,
   upsertPaymentVerification,
@@ -28,6 +30,7 @@ function parsePayloadJson(rawJson: string): unknown {
 
 export async function processSyncBatch(
   databaseUrl: string,
+  shopId: string,
   deviceId: string,
   events: OutboxEventInput[]
 ): Promise<SyncBatchResult> {
@@ -43,24 +46,33 @@ export async function processSyncBatch(
       }
 
       const payload = parsePayloadJson(event.payloadJson);
+      if (
+        event.operation === 'DELETE' &&
+        (event.tableName === 'products' || event.tableName === 'customers' || event.tableName === 'expenses')
+      ) {
+        await deleteShopRecord(client, shopId, event.tableName, payload);
+        processedCount += 1;
+        continue;
+      }
+
       switch (event.tableName) {
         case 'shops':
-          await upsertShop(client, deviceId, payload);
+          await upsertShop(client, shopId, payload);
           break;
         case 'products':
-          await upsertProduct(client, payload);
+          await upsertProduct(client, shopId, payload);
           break;
         case 'customers':
-          await upsertCustomer(client, payload);
+          await upsertCustomer(client, shopId, payload);
           break;
         case 'sales':
-          await upsertSale(client, payload);
+          await upsertSale(client, shopId, payload);
           break;
         case 'expenses':
-          await upsertExpense(client, payload);
+          await upsertExpense(client, shopId, payload);
           break;
         case 'payment_verifications':
-          await upsertPaymentVerification(client, payload);
+          await upsertPaymentVerification(client, shopId, payload);
           break;
       }
 
@@ -74,4 +86,8 @@ export async function processSyncBatch(
       serverTime: new Date().toISOString(),
     };
   });
+}
+
+export async function pullShopState(databaseUrl: string, shopId: string, includeProfit = true) {
+  return withDbClient(databaseUrl, (client) => fetchShopSnapshot(client, shopId, includeProfit));
 }

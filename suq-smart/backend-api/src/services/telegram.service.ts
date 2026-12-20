@@ -1,85 +1,120 @@
-import { PoolClient } from '@neondatabase/serverless';
 import { withTransaction } from '../db/client';
-import { AppError } from '../middleware/errorHandler';
+import { phoneVariants, sha256Hex, tryNormalizeEtPhone } from '../utils/crypto';
 
 export interface TelegramInlineButton {
   text: string;
   callback_data: string;
 }
 
+export interface TelegramReplyButton {
+  text: string;
+  request_contact?: boolean;
+}
+
 interface TelegramMessageOptions {
   inlineKeyboard?: TelegramInlineButton[][];
+  replyKeyboard?: TelegramReplyButton[][];
+  removeKeyboard?: boolean;
   parseMode?: 'Markdown' | 'HTML' | null;
 }
 
-export async function bindTelegramChatId(
+export async function bindTelegramByPhone(
   databaseUrl: string,
   chatId: number,
-  referralCode: string
-): Promise<
-  | { status: 'linked'; shopName: string }
-  | { status: 'pending' }
-  | { status: 'failed' }
-> {
-  const code = referralCode.trim().toUpperCase();
-  if (!/^[A-Z0-9-]{1,20}$/.test(code)) return { status: 'failed' };
+  rawPhone: string
+): Promise<{ status: 'linked'; shopId: string; shopName: string; isVerified: boolean } | { status: 'not_found' } | { status: 'conflict' }> {
+  const normalized = tryNormalizeEtPhone(rawPhone);
+  if (!normalized) return { status: 'not_found' };
 
-  return withTransaction(databaseUrl, async (client: PoolClient) => {
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`telegram-referral:${code}`]);
+  return withTransaction(databaseUrl, async (client) => {
+    const existingForChat = await client.query<{ id: string }>(
+      'SELECT id FROM shops WHERE telegram_chat_id = $1::bigint LIMIT 1',
+      [String(chatId)]
+    );
+    const variants = phoneVariants(normalized);
+    const target = await client.query<{ id: string; shop_name: string; telegram_chat_id: string | null; is_verified: boolean }>(
+      `SELECT id::text, shop_name, telegram_chat_id::text, is_verified
+       FROM shops
+       WHERE owner_phone = ANY($1::text[])
+       LIMIT 1
+       FOR UPDATE`,
+      [variants]
+    );
+    const shop = target.rows[0];
+    if (!shop) return { status: 'not_found' };
 
-    const res = await client.query<{ shop_name: string }>(
+    if (
+      (existingForChat.rows[0] && existingForChat.rows[0].id !== shop.id) ||
+      (shop.telegram_chat_id && shop.telegram_chat_id !== String(chatId))
+    ) {
+      return { status: 'conflict' };
+    }
+
+    await client.query(
       `UPDATE shops
        SET telegram_chat_id = $1::bigint,
            language = COALESCE(
              (SELECT language FROM telegram_chat_settings WHERE chat_id = $1::bigint),
              shops.language
            )
-       WHERE UPPER(referral_code) = $2
-         AND (telegram_chat_id IS NULL OR telegram_chat_id = $1::bigint)
-         AND NOT EXISTS (
-           SELECT 1 FROM shops AS linked
-           WHERE linked.telegram_chat_id = $1::bigint AND linked.id <> shops.id
-         )
-       RETURNING shop_name`,
-      [String(chatId), code]
+       WHERE id = $2::uuid`,
+      [String(chatId), shop.id]
     );
-    if ((res.rowCount ?? 0) > 0) {
-      return { status: 'linked', shopName: res.rows[0].shop_name };
-    }
+    return { status: 'linked', shopId: shop.id, shopName: shop.shop_name, isVerified: shop.is_verified };
+  });
+}
 
-    const shopExists = await client.query(
-      'SELECT 1 FROM shops WHERE UPPER(referral_code) = $1 LIMIT 1',
-      [code]
-    );
-    if ((shopExists.rowCount ?? 0) > 0) return { status: 'failed' };
+export async function bindTelegramByLinkToken(
+  databaseUrl: string,
+  chatId: number,
+  rawToken: string
+): Promise<{ status: 'linked'; shopId: string; shopName: string; isVerified: boolean } | { status: 'invalid' } | { status: 'conflict' }> {
+  const token = rawToken.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6,16}$/.test(token)) return { status: 'invalid' };
+  const tokenHash = await sha256Hex(`telegram_link:${token}`);
 
-    const chatAlreadyLinked = await client.query(
-      'SELECT 1 FROM shops WHERE telegram_chat_id = $1::bigint LIMIT 1',
-      [String(chatId)]
+  return withTransaction(databaseUrl, async (client) => {
+    const codeRes = await client.query<{ id: string; shop_id: string }>(
+      `SELECT id::text, shop_id::text
+       FROM auth_otp_codes
+       WHERE purpose = 'telegram_link'
+         AND code_hash = $1
+         AND consumed_at IS NULL
+         AND expires_at > NOW()
+       ORDER BY created_at DESC
+       LIMIT 1
+       FOR UPDATE`,
+      [tokenHash]
     );
-    if ((chatAlreadyLinked.rowCount ?? 0) > 0) return { status: 'failed' };
+    const tokenRow = codeRes.rows[0];
+    if (!tokenRow) return { status: 'invalid' };
 
-    const pendingTable = await client.query<{ exists: boolean }>(
-      "SELECT to_regclass('public.telegram_pending_links') IS NOT NULL AS exists"
+    const chatConflict = await client.query<{ id: string }>(
+      'SELECT id FROM shops WHERE telegram_chat_id = $1::bigint AND id <> $2::uuid LIMIT 1',
+      [String(chatId), tokenRow.shop_id]
     );
-    if (!pendingTable.rows[0]?.exists) {
-      throw new AppError(503, 'TELEGRAM_LINK_MIGRATION_REQUIRED', 'Apply migration 0003 before linking an unsynced shop');
-    }
+    if ((chatConflict.rowCount ?? 0) > 0) return { status: 'conflict' };
 
-    const pending = await client.query(
-      `INSERT INTO telegram_pending_links (referral_code, chat_id)
-       VALUES ($1, $2::bigint)
-       ON CONFLICT DO NOTHING
-       RETURNING referral_code`,
-      [code, String(chatId)]
+    const shopRes = await client.query<{ id: string; shop_name: string; is_verified: boolean }>(
+      `UPDATE shops
+       SET telegram_chat_id = $1::bigint,
+           language = COALESCE(
+             (SELECT language FROM telegram_chat_settings WHERE chat_id = $1::bigint),
+             shops.language
+           )
+       WHERE id = $2::uuid
+       RETURNING id::text, shop_name, is_verified`,
+      [String(chatId), tokenRow.shop_id]
     );
-    if ((pending.rowCount ?? 0) > 0) return { status: 'pending' };
+    if (!shopRes.rows[0]) return { status: 'invalid' };
 
-    const existingPending = await client.query(
-      'SELECT 1 FROM telegram_pending_links WHERE referral_code = $1 AND chat_id = $2::bigint',
-      [code, String(chatId)]
-    );
-    return (existingPending.rowCount ?? 0) > 0 ? { status: 'pending' } : { status: 'failed' };
+    await client.query('UPDATE auth_otp_codes SET consumed_at = NOW() WHERE id = $1::uuid', [tokenRow.id]);
+    return {
+      status: 'linked',
+      shopId: shopRes.rows[0].id,
+      shopName: shopRes.rows[0].shop_name,
+      isVerified: shopRes.rows[0].is_verified,
+    };
   });
 }
 
@@ -90,6 +125,14 @@ export async function sendTelegramMessage(
   options: TelegramMessageOptions = {}
 ): Promise<boolean> {
   try {
+    const replyMarkup = options.inlineKeyboard
+      ? { inline_keyboard: options.inlineKeyboard }
+      : options.replyKeyboard
+        ? { keyboard: options.replyKeyboard, resize_keyboard: true, one_time_keyboard: true }
+        : options.removeKeyboard
+          ? { remove_keyboard: true }
+          : undefined;
+
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -97,7 +140,7 @@ export async function sendTelegramMessage(
         chat_id: chatId,
         text,
         ...(options.parseMode === null ? {} : { parse_mode: options.parseMode ?? 'Markdown' }),
-        ...(options.inlineKeyboard ? { reply_markup: { inline_keyboard: options.inlineKeyboard } } : {}),
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -115,5 +158,5 @@ export async function answerTelegramCallback(token: string, callbackQueryId: str
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ callback_query_id: callbackQueryId }),
     signal: AbortSignal.timeout(8000),
-  });
+  }).catch(() => undefined);
 }

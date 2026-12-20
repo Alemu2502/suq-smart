@@ -1,68 +1,77 @@
 import type { AppContext } from '../types/env';
-import { AppError } from '../middleware/errorHandler';
-import { registerShopSchema, resetOwnerPinSchema, resetPinSchema, signInSchema } from '../schemas/auth.schema';
 import {
-  authSessionTtlSeconds,
-  getSessionShop,
+  clearSessionCookie,
+  parseJsonBody,
+  readSessionToken,
+  requireAuthenticatedShop,
+  setSessionCookie,
+} from '../middleware/session';
+import {
+  changePasswordSchema,
+  registerShopSchema,
+  resetCashierPinSchema,
+  resetOwnerPinSchema,
+  resetPasswordSchema,
+  sendOtpSchema,
+  signInHelperSchema,
+  signInSchema,
+  verifyOtpSchema,
+  verifyPinSchema,
+} from '../schemas/auth.schema';
+import {
+  changeOwnerPassword,
+  createTelegramLinkForShop,
   registerShop,
+  resetCashierShopPin,
+  resetOwnerPasswordWithOtp,
   resetOwnerShopPin,
-  resetShopPin,
   revokeSession,
   signIn,
+  signInHelper,
+  verifyOtpAndComplete,
+  verifyUserPin,
 } from '../services/auth.service';
-
-const SESSION_COOKIE = 'suq_session';
-
-function readSessionToken(c: AppContext): string | null {
-  const cookie = c.req.header('Cookie') ?? '';
-  const entry = cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${SESSION_COOKIE}=`));
-  return entry ? entry.slice(SESSION_COOKIE.length + 1) || null : null;
-}
-
-function setSessionCookie(c: AppContext, token: string): void {
-  c.header(
-    'Set-Cookie',
-    `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${authSessionTtlSeconds}`
-  );
-}
-
-function clearSessionCookie(c: AppContext): void {
-  c.header('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
-}
-
-async function authenticatedShop(c: AppContext) {
-  const token = readSessionToken(c);
-  if (!token) throw new AppError(401, 'AUTH_REQUIRED', 'Sign in to continue');
-  const shop = await getSessionShop(c.env.DATABASE_URL, token);
-  if (!shop) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has expired. Sign in again.');
-  return { shop, token };
-}
-
-async function parseJson(c: AppContext): Promise<unknown> {
-  try {
-    return await c.req.json();
-  } catch {
-    throw new AppError(400, 'INVALID_JSON', 'Request body must be valid JSON');
-  }
-}
+import { sendOtpChallenge } from '../services/otp.service';
 
 export async function registerShopController(c: AppContext) {
-  const input = registerShopSchema.parse(await parseJson(c));
-  const result = await registerShop(c.env.DATABASE_URL, input);
-  setSessionCookie(c, result.sessionToken);
-  return c.json({ shop: result.shop }, 201);
+  const input = registerShopSchema.parse(await parseJsonBody(c));
+  const result = await registerShop(c.env, input);
+  return c.json(result, 201);
 }
 
 export async function signInController(c: AppContext) {
-  const input = signInSchema.parse(await parseJson(c));
-  const result = await signIn(c.env.DATABASE_URL, input);
+  const input = signInSchema.parse(await parseJsonBody(c));
+  const result = await signIn(c.env, input);
+  if (result.requiresDeviceOtp) {
+    return c.json(result, 200);
+  }
   setSessionCookie(c, result.sessionToken);
-  return c.json({ shop: result.shop }, 200);
+  return c.json({ requiresDeviceOtp: false, shop: result.shop, role: result.role }, 200);
+}
+
+export async function signInHelperController(c: AppContext) {
+  const input = signInHelperSchema.parse(await parseJsonBody(c));
+  const result = await signInHelper(c.env.DATABASE_URL, input);
+  setSessionCookie(c, result.sessionToken);
+  return c.json({ shop: result.shop, role: result.role }, 200);
+}
+
+export async function sendOtpController(c: AppContext) {
+  const input = sendOtpSchema.parse(await parseJsonBody(c));
+  const result = await sendOtpChallenge(c.env, input);
+  return c.json(result, 200);
+}
+
+export async function verifyOtpController(c: AppContext) {
+  const input = verifyOtpSchema.parse(await parseJsonBody(c));
+  const result = await verifyOtpAndComplete(c.env.DATABASE_URL, input);
+  if (result.sessionToken) setSessionCookie(c, result.sessionToken);
+  return c.json({ verified: true, shop: result.shop }, 200);
 }
 
 export async function getSessionController(c: AppContext) {
-  const { shop } = await authenticatedShop(c);
-  return c.json({ shop }, 200);
+  const { shop, role } = await requireAuthenticatedShop(c);
+  return c.json({ shop, role }, 200);
 }
 
 export async function signOutController(c: AppContext) {
@@ -72,15 +81,43 @@ export async function signOutController(c: AppContext) {
   return c.json({ status: 'ok' }, 200);
 }
 
+export async function changePasswordController(c: AppContext) {
+  const { shop, token } = await requireAuthenticatedShop(c, 'owner');
+  const input = changePasswordSchema.parse(await parseJsonBody(c));
+  await changeOwnerPassword(c.env.DATABASE_URL, shop.id, token, input);
+  return c.json({ status: 'ok' }, 200);
+}
+
+export async function resetPasswordController(c: AppContext) {
+  const input = resetPasswordSchema.parse(await parseJsonBody(c));
+  await resetOwnerPasswordWithOtp(c.env.DATABASE_URL, input);
+  return c.json({ status: 'ok' }, 200);
+}
+
 export async function resetOwnerPinController(c: AppContext) {
-  const input = resetOwnerPinSchema.parse(await parseJson(c));
-  await resetOwnerShopPin(c.env.DATABASE_URL, input.shopId, input.currentPassword, input.newPin);
+  const input = resetOwnerPinSchema.parse(await parseJsonBody(c));
+  if (input.currentOwnerPin) {
+    await requireAuthenticatedShop(c, 'owner');
+  }
+  await resetOwnerShopPin(c.env.DATABASE_URL, input);
   return c.json({ status: 'ok' }, 200);
 }
 
 export async function resetCashierPinController(c: AppContext) {
-  const { shop } = await authenticatedShop(c);
-  const input = resetPinSchema.parse(await parseJson(c));
-  await resetShopPin(c.env.DATABASE_URL, shop.id, 'helper', input.currentPassword, input.newPin);
+  const { shop } = await requireAuthenticatedShop(c, 'owner');
+  const input = resetCashierPinSchema.parse(await parseJsonBody(c));
+  await resetCashierShopPin(c.env.DATABASE_URL, shop.id, input);
   return c.json({ status: 'ok' }, 200);
+}
+
+export async function verifyPinController(c: AppContext) {
+  const input = verifyPinSchema.parse(await parseJsonBody(c));
+  const result = await verifyUserPin(c.env.DATABASE_URL, input);
+  return c.json(result, 200);
+}
+
+export async function createTelegramLinkController(c: AppContext) {
+  const { shop } = await requireAuthenticatedShop(c, 'owner');
+  const result = await createTelegramLinkForShop(c.env, shop.id);
+  return c.json(result, 200);
 }
