@@ -151,7 +151,7 @@ To keep documentation aligned with actual implementation, the following items ar
 ## 6. Local Development Setup
 
 ### Prerequisites
-- Node.js 25
+- Node.js 20+
 - A [Neon](https://neon.tech) PostgreSQL database with the SQL migrations in `backend-api/migrations` applied in order
 - A Telegram Bot token from `@BotFather`
 
@@ -176,8 +176,8 @@ npm run dev                      # Starts local app on http://localhost:3000
 
 ## 7. Production Deployment
 
-## Backend Edge API (Cloudflare Workers)
-```bash
+Backend Edge API (Cloudflare Workers)
+bash
 cd backend-api
 npx wrangler secret put DATABASE_URL
 npx wrangler secret put CORS_ORIGIN
@@ -187,8 +187,10 @@ npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put AI_SCAN_API_KEY
 npm run deploy
 
-
 ---
+
+
+
 
 ### 8. License
 
