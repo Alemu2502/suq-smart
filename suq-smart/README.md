@@ -18,6 +18,7 @@
 - [5. Tech Stack](#5-tech-stack)
 - [6. Local Development Setup](#6-local-development-setup)
 - [7. Production Deployment](#7-production-deployment)
+- [8. License](#8-license)
 
 ---
 
