@@ -156,7 +156,7 @@ To keep documentation aligned with actual implementation, the following items ar
 - A Telegram Bot token from `@BotFather`
 
 ### 1. Backend Edge API (`backend-api`)
-```bash
+bash
 cd backend-api
 npm install
 cp .dev.vars.example .dev.vars   # Configure DATABASE_URL, CORS_ORIGIN, TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME
@@ -172,11 +172,12 @@ npm run typecheck
 npm run build
 npm run dev                      # Starts local app on http://localhost:3000
 
+---
 
-## 7. Production Deployment
+ ## 7. Production Deployment
 
 Backend Edge API (Cloudflare Workers)
-```bash
+bash
 cd backend-api
 npx wrangler secret put DATABASE_URL
 npx wrangler secret put CORS_ORIGIN
@@ -186,7 +187,7 @@ npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put AI_SCAN_API_KEY
 npm run deploy
 
-
+---
 ## 8. License
 
 Proprietary — Developed for Ethiopian Retail Digitalization. All rights reserved.
