@@ -187,11 +187,8 @@ npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put AI_SCAN_API_KEY
 npm run deploy
 
----
 
 
-
-
-### 8. License
+## 8. License
 
 Proprietary — Developed for Ethiopian Retail Digitalization. All rights reserved.
