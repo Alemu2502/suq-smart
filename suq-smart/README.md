@@ -86,41 +86,31 @@ flowchart TD
 #### Registration, Telegram OTP & Device Verification
 
 **• Shop Registration:** Collects shop details, Ethiopian phone number (09... / 07... / +251...), account password, and separate Owner and Helper PINs, requiring 6-digit Telegram OTP verification before sign-in.
-
 **• Unrecognized Device Challenge:** Signing in from a new browser or device triggers a Telegram OTP check before issuing an HttpOnly; SameSite=Strict session cookie and hydrating cloud state into IndexedDB.
-
 **• Rate Limiting:** Sign-ins, OTP requests, OTP verification, password changes, and PIN resets enforce persistent database-backed throttling and temporary lockout.
 
 ### Owner Security & Role-Based Access Control (RBAC)
 
 **• Cryptographic Hashing:** Passwords and 4-digit PINs are hashed with Web Crypto PBKDF2-SHA256 (100,000 iterations), random per-record salts, and constant-time comparison.
-
 **• Credential Management:** Owners can change their account password (revoking other active sessions), reset the Helper PIN, and recover a forgotten Owner PIN or password via Telegram OTP or current credentials.
-
 **• Helper Isolation:** Helper sessions restrict access to wholesale buying costs, net profit figures, PDF financial reports, voiding sales, direct balance overrides, and security settings on both the client UI and server sync endpoints.
 
 #### Dual-Ledger Credit (ዱቤ) & Loan (ብድር) Management
-
 • Tracks itemized goods credit (ዱቤ) separately from standalone cash or digital loans (ብድር) per customer.
 • Maintains timestamped, role-attributed history for every credit entry, partial payment, and adjustment, with one-tap Telegram/SMS reminders and printable PDF statements.
 
 ### Telegram Bot & Automated Nightly Reports
 
 • Links registered shops via /start (contact sharing or one-time link code) with webhook secret verification.
-
 • Supports 12 native bot commands across Amharic, Afaan Oromoo, Tigrinya, and English: /start, /daily, /weekly, /monthly, /alltime, /custom YYYY-MM-DD YYYY-MM-DD, /credit, /stock, /expenses, /lang, /menu, and /help.
-
 • Runs a daily scheduled job at 8:00 PM EAT (0 17 * * * UTC) to deliver automated sales, expense, credit collection, and net profit summaries to linked shop owners.
 
 ### Offline Sync, Exact Currency Math & Notebook Scanner
 
-• Idempotent Cloud Sync: Commits outbox batches inside PostgreSQL transactions with event-ID deduplication so retries never duplicate sales or double-deduct inventory.
-
-• Exact Birr (ETB) Arithmetic: Uses integer-cent calculations in the client and NUMERIC(12, 2) in PostgreSQL to prevent floating-point rounding drift.
-
-• Digital Payment Reference Check: Supports 30 Ethiopian banks and mobile wallets with SMS/Transaction ID validation and explicit Owner/Helper manual confirmation.
-
-• Notebook / Invoice Scanner: Supports camera capture, photo upload via Gemini Vision, and an offline manual/pasted line parser with a review step before importing items into stock.
+**• Idempotent Cloud Sync:** Commits outbox batches inside PostgreSQL transactions with event-ID deduplication so retries never duplicate sales or double-deduct inventory.
+**• Exact Birr (ETB) Arithmetic:** Uses integer-cent calculations in the client and NUMERIC(12, 2) in PostgreSQL to prevent floating-point rounding drift.
+**• Digital Payment Reference Check:** Supports 30 Ethiopian banks and mobile wallets with SMS/Transaction ID validation and explicit Owner/Helper manual confirmation.
+**• Notebook / Invoice Scanner:** Supports camera capture, photo upload via Gemini Vision, and an offline manual/pasted line parser with a review step before importing items into stock.
 
 
 
@@ -168,8 +158,7 @@ To keep documentation aligned with actual implementation, the following items ar
 ### 1. Backend Edge API (`backend-api`)
 ```bash
 cd backend-api
-npm install
-cp .dev.vars.example .dev.vars   # Configure DATABASE_URL, CORS_ORIGIN, TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME
+npm install   # Configure DATABASE_URL, CORS_ORIGIN, TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME
 npm run typecheck
 npm run dev                      # Starts local worker on http://localhost:8787
 ```
@@ -177,8 +166,7 @@ npm run dev                      # Starts local worker on http://localhost:8787
 ### 2. Frontend PWA (nextjs-app)
 ```bash
 cd nextjs-app
-npm install
-cp .env.example .env.local       # Configure NEXT_PUBLIC_API_URL and NEXT_PUBLIC_TELEGRAM_BOT_USERNAME
+npm install     # Configure NEXT_PUBLIC_API_URL and NEXT_PUBLIC_TELEGRAM_BOT_USERNAME
 npm run typecheck
 npm run build
 npm run dev                      # Starts local app on http://localhost:3000
