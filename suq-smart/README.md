@@ -78,24 +78,24 @@ flowchart TD
 ## 3. Core Implemented Capabilities
 
 
-1-Click Browser-Isolated Demo Mode
+#### 1-Click Browser-Isolated Demo Mode
 
 • Launches immediately via Try Live Demo with zero registration required.
 • Populates realistic Ethiopian retail products, sales, expenses, and customer credit/loan balances strictly inside local browser IndexedDB, isolated from cloud synchronization.
 
-Registration, Telegram OTP & Device Verification
+#### Registration, Telegram OTP & Device Verification
 
-• Shop Registration: Collects shop details, Ethiopian phone number (09... / 07... / +251...), account password, and separate Owner and Helper PINs, requiring 6-digit Telegram OTP verification before sign-in.
-• Unrecognized Device Challenge: Signing in from a new browser or device triggers a Telegram OTP check before issuing an HttpOnly; SameSite=Strict session cookie and hydrating cloud state into IndexedDB.
-• Rate Limiting: Sign-ins, OTP requests, OTP verification, password changes, and PIN resets enforce persistent database-backed throttling and temporary lockout.
+****• Shop Registration:** Collects shop details, Ethiopian phone number (09... / 07... / +251...), account password, and separate Owner and Helper PINs, requiring 6-digit Telegram OTP verification before sign-in.
+**• Unrecognized Device Challenge:** Signing in from a new browser or device triggers a Telegram OTP check before issuing an HttpOnly; SameSite=Strict session cookie and hydrating cloud state into IndexedDB.
+**• Rate Limiting:** Sign-ins, OTP requests, OTP verification, password changes, and PIN resets enforce persistent database-backed throttling and temporary lockout.
 
 Owner Security & Role-Based Access Control (RBAC)
 
-• Cryptographic Hashing: Passwords and 4-digit PINs are hashed with Web Crypto PBKDF2-SHA256 (100,000 iterations), random per-record salts, and constant-time comparison.
-• Credential Management: Owners can change their account password (revoking other active sessions), reset the Helper PIN, and recover a forgotten Owner PIN or password via Telegram OTP or current credentials.
-• Helper Isolation: Helper sessions restrict access to wholesale buying costs, net profit figures, PDF financial reports, voiding sales, direct balance overrides, and security settings on both the client UI and server sync endpoints.
+**• Cryptographic Hashing:** Passwords and 4-digit PINs are hashed with Web Crypto PBKDF2-SHA256 (100,000 iterations), random per-record salts, and constant-time comparison.
+**• Credential Management:** Owners can change their account password (revoking other active sessions), reset the Helper PIN, and recover a forgotten Owner PIN or password via Telegram OTP or current credentials.
+**• Helper Isolation:** Helper sessions restrict access to wholesale buying costs, net profit figures, PDF financial reports, voiding sales, direct balance overrides, and security settings on both the client UI and server sync endpoints.
 
-Dual-Ledger Credit (ዱቤ) & Loan (ብድር) Management
+#### Dual-Ledger Credit (ዱቤ) & Loan (ብድር) Management
 
 • Tracks itemized goods credit (ዱቤ) separately from standalone cash or digital loans (ብድር) per customer.
 • Maintains timestamped, role-attributed history for every credit entry, partial payment, and adjustment, with one-tap Telegram/SMS reminders and printable PDF statements.
@@ -172,7 +172,7 @@ npm run typecheck
 npm run build
 npm run dev                      # Starts local app on http://localhost:3000
 
-
+---
 
 ## 7. Production Deployment
 
@@ -187,7 +187,7 @@ npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put AI_SCAN_API_KEY
 npm run deploy
 
-
+---
 
 ## 8. License
 
