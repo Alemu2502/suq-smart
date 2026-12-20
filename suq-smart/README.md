@@ -156,15 +156,16 @@ To keep documentation aligned with actual implementation, the following items ar
 - A Telegram Bot token from `@BotFather`
 
 ### 1. Backend Edge API (`backend-api`)
-bash
+```bash
 cd backend-api
 npm install
 cp .dev.vars.example .dev.vars   # Configure DATABASE_URL, CORS_ORIGIN, TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME
 npm run typecheck
 npm run dev                      # Starts local worker on http://localhost:8787
+```
 
 2. Frontend PWA (nextjs-app)
-
+```bash
 cd nextjs-app
 npm install
 cp .env.example .env.local       # Configure NEXT_PUBLIC_API_URL and NEXT_PUBLIC_TELEGRAM_BOT_USERNAME
@@ -172,12 +173,12 @@ npm run typecheck
 npm run build
 npm run dev                      # Starts local app on http://localhost:3000
 
----
+```
 
  ## 7. Production Deployment
 
 Backend Edge API (Cloudflare Workers)
-bash
+```bash
 cd backend-api
 npx wrangler secret put DATABASE_URL
 npx wrangler secret put CORS_ORIGIN
@@ -186,8 +187,9 @@ npx wrangler secret put TELEGRAM_BOT_USERNAME
 npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put AI_SCAN_API_KEY
 npm run deploy
+```
 
----
+
 ## 8. License
 
 Proprietary — Developed for Ethiopian Retail Digitalization. All rights reserved.

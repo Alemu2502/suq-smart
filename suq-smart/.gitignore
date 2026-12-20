@@ -16,3 +16,4 @@ android/.gradle/
 **/.dev.vars
 .wrangler/
 **/.wrangler/
+.env.example
