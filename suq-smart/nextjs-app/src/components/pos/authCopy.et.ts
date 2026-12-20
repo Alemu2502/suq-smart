@@ -11,7 +11,7 @@ export const AUTH_COPY_ET: Record<'am' | 'om' | 'ti', AuthCopy> = {
     location: 'ከተማ / አካባቢ',
     ownerName: 'የባለቤት ስም',
     phone: 'ስልክ ቁጥር (09... / 07...)',
-    password: 'የይለፍ ቃል (ቢያንስ 8 ቁምፊ)',
+    password: 'የይለፍ ቃል (ቢያንስ 8 digit)',
     confirmPassword: 'ይለፍ ቃሉን እንደገና ያስገቡ',
     ownerPin: 'ባለ 4 አሃዝ የባለቤት PIN',
     helperPin: 'ባለ 4 አሃዝ የረዳት PIN',

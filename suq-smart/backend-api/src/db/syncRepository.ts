@@ -155,7 +155,7 @@ export async function upsertPaymentVerification(
      WHERE EXISTS (
        SELECT 1 FROM sales WHERE id = $3::uuid AND shop_id = $2::uuid
      )
-     ON CONFLICT (id) DO NOTHING`,
+     ON CONFLICT DO NOTHING`,
     [
       p.id, p.shopId, p.saleId, p.provider, p.txnRef,
       p.senderPhone ?? null, p.amount.toFixed(2), p.verifyMode, p.receivedAt,

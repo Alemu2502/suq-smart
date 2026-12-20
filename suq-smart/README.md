@@ -86,7 +86,9 @@ flowchart TD
 #### Registration, Telegram OTP & Device Verification
 
 **• Shop Registration:** Collects shop details, Ethiopian phone number (09... / 07... / +251...), account password, and separate Owner and Helper PINs, requiring 6-digit Telegram OTP verification before sign-in.
+
 **• Unrecognized Device Challenge:** Signing in from a new browser or device triggers a Telegram OTP check before issuing an HttpOnly; SameSite=Strict session cookie and hydrating cloud state into IndexedDB.
+
 **• Rate Limiting:** Sign-ins, OTP requests, OTP verification, password changes, and PIN resets enforce persistent database-backed throttling and temporary lockout.
 
 ### Owner Security & Role-Based Access Control (RBAC)
@@ -184,7 +186,7 @@ npx wrangler secret put TELEGRAM_BOT_TOKEN
 npx wrangler secret put TELEGRAM_BOT_USERNAME
 npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put AI_SCAN_API_KEY
-npm run deploy
+npx wrangler deploy
 ```
 
 
