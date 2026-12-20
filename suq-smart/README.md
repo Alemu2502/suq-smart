@@ -75,7 +75,7 @@ flowchart TD
 
 
 
-3. Core Implemented Capabilities
+## 3. Core Implemented Capabilities
 
 
 1-Click Browser-Isolated Demo Mode
@@ -174,9 +174,9 @@ npm run dev                      # Starts local app on http://localhost:3000
 
 
 
-### 7. Production Deployment
+## 7. Production Deployment
 
-### Backend Edge API (Cloudflare Workers)
+## Backend Edge API (Cloudflare Workers)
 ```bash
 cd backend-api
 npx wrangler secret put DATABASE_URL

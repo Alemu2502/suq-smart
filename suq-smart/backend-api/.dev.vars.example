@@ -1,7 +1,6 @@
-DATABASE_URL=postgresql://neondb_owner:npg_7B6FDSOJqXbM@ep-lingering-cake-bhfv27c5-pooler.c-10.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
-CORS_ORIGIN=http://localhost:3000
-TELEGRAM_BOT_TOKEN=9191382603:AAGX4vzbZL6axg1mCFIsjJsMcVOSYMnBHnI
-TELEGRAM_BOT_USERNAME=suqsmart_addis_bot
+DATABASE_URL=
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_BOT_USERNAME=
 TELEGRAM_WEBHOOK_SECRET=
 AI_SCAN_API_URL=
 AI_SCAN_API_KEY=
