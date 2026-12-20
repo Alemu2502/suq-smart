@@ -70,6 +70,8 @@ flowchart TD
     SyncAPI --> DB
     BotAPI --> DB
     CronJob --> DB
+```
+
 
 
 
