@@ -86,7 +86,7 @@ export const paymentVerificationPayloadSchema = z.object({
   id: uuidSchema,
   shopId: uuidSchema,
   saleId: uuidSchema,
-  provider: z.enum(['telebirr', 'cbe', 'mpesa']),
+  provider: z.string().trim().min(2).max(40).regex(/^[a-z0-9_-]+$/),
   txnRef: z.string().min(3).max(64),
   senderPhone: z.string().max(20).optional(),
   amount: z.number().positive(),
