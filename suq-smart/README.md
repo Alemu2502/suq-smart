@@ -177,7 +177,7 @@ npm run dev                      # Starts local app on http://localhost:3000
 ## 7. Production Deployment
 
 Backend Edge API (Cloudflare Workers)
-bash
+```bash
 cd backend-api
 npx wrangler secret put DATABASE_URL
 npx wrangler secret put CORS_ORIGIN
