@@ -171,7 +171,7 @@ npm run dev                      # Starts local app on http://localhost:3000
 
 
 
-## 7. Production Deployment
+### 7. Production Deployment
 
 ### Backend Edge API (Cloudflare Workers)
 ```bash
@@ -187,6 +187,6 @@ npm run deploy
 
 ---
 
-## 8. License
+### 8. License
 
 Proprietary — Developed for Ethiopian Retail Digitalization. All rights reserved.
