@@ -203,7 +203,7 @@ function parseAddisReceiptDate(dateStr: string): Date {
 async function fetchWithRetry(url: string): Promise<Response> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7500);
+    const timer = setTimeout(() => controller.abort(), 4500);
     try {
       const res = await fetch(url, {
         signal: controller.signal,
@@ -215,7 +215,7 @@ async function fetchWithRetry(url: string): Promise<Response> {
     } finally {
       clearTimeout(timer);
     }
-    await new Promise((r) => setTimeout(r, 700));
+    await new Promise((r) => setTimeout(r, 400));
   }
   throw new Error('UNREACHABLE');
 }
