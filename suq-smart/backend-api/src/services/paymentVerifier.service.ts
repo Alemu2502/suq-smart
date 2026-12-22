@@ -41,7 +41,8 @@ export async function verifyAndClaimTransaction(
   input: VerifyTxnInput
 ): Promise<VerifiedPaymentResult> {
   const provider = normalizeProvider(input.provider);
-  const txnRef = normalizeTxnRef(input.txnRef);
+  const extractedFromSms = input.smsText ? parseInboundSms(provider === 'cbe' ? 'cbe' : '127', input.smsText) : null;
+  const txnRef = normalizeTxnRef(extractedFromSms?.txnRef ?? input.txnRef);
 
   return withTransaction(databaseUrl, async (client) => {
     const shopRes = await client.query<ShopReceiverRow>(
@@ -76,8 +77,8 @@ export async function verifyAndClaimTransaction(
       paidAmount = parseFloat(row.amount);
       verifyMode = 'auto_sms';
     } else {
+      // Strict Official Receipt Lookup Only — pasted SMS text is NEVER trusted for amount or receiver
       const lookup = await fetchOfficialReceipt(provider, txnRef);
-      const parsedSms = input.smsText ? parseInboundSms(provider === 'cbe' ? 'cbe' : '127', input.smsText) : null;
       const expectedName = provider === 'cbe' ? (shop.cbe_account_name || shop.owner_name) : shop.owner_name;
       const expectedAccount = provider === 'cbe' ? shop.cbe_account : shop.owner_phone;
 
@@ -89,24 +90,14 @@ export async function verifyAndClaimTransaction(
         paidAmount = lookup.receipt.amount;
         verifyMode = 'receipt_lookup';
         senderPhone = lookup.receipt.senderPhone ?? null;
-      } else if (parsedSms && parsedSms.txnRef === txnRef) {
-        if (parsedSms.paidAt) assertFreshReceipt(parsedSms.paidAt);
-        if (parsedSms.direction === 'outgoing') {
-          if (!matchesReceiverName(expectedName, parsedSms.receiverName) || !matchesMaskedAccount(expectedAccount, parsedSms.receiverAccount)) {
-            throw new AppError(403, 'RECEIVER_MISMATCH', 'Customer SMS recipient does not match this shop owner');
-          }
-        }
-        paidAmount = parsedSms.amount;
-        verifyMode = 'auto_sms';
-        senderPhone = parsedSms.senderPhone ?? null;
       } else if (lookup.providerUnavailable) {
         throw new AppError(
           503,
           'PROVIDER_TIMEOUT',
-          `${provider.toUpperCase()} receipt server is timing out (504). Paste the SMS received on your phone or use Manual Override.`
+          `${provider.toUpperCase()} receipt server is busy (504). Check your own phone SMS and use Manual Override.`
         );
       } else {
-        throw new AppError(400, 'RECEIPT_NOT_VERIFIED', 'Could not verify Transaction ID from official provider receipt');
+        throw new AppError(400, 'RECEIPT_NOT_VERIFIED', 'Invalid or fake Transaction ID — not found on official provider receipt');
       }
     }
 
