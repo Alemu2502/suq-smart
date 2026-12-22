@@ -5,6 +5,7 @@ export const verifyTxnBodySchema = z.object({
   txnRef: z.string().trim().min(6).max(64),
   expectedAmount: z.number().positive(),
   allowPartial: z.boolean().default(true),
+  smsText: z.string().trim().max(1000).optional(),
 });
 
 export const smsWebhookBodySchema = z.object({

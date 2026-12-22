@@ -130,6 +130,11 @@ export interface ExternalReceipt {
   paidAt: Date;
 }
 
+export interface ReceiptLookupOutcome {
+  receipt: ExternalReceipt | null;
+  providerUnavailable: boolean;
+}
+
 const MAX_RECEIPT_AGE_MS = 30 * 60 * 1000;
 const OFFICIAL_SMS_SENDERS = new Set(['127', 'telebirr', 'cbe', 'cbebirr', 'mpesa', 'awashbank']);
 const TELEBIRR_RECEIPT_BASE = ['https://', 'transactioninfo.ethiotelecom.et', '/receipt/'].join('');
@@ -182,64 +187,92 @@ export function assertFreshReceipt(paidAt: Date): void {
   }
 }
 
-export async function fetchOfficialReceipt(provider: string, txnRef: string): Promise<ExternalReceipt | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+function parseAddisReceiptDate(dateStr: string): Date {
+  const [dPart, tPart] = dateStr.split(/\s+/);
+  const [dd, mm, yyyy] = dPart.split('-');
+  const [hhStr, minStr, secStr] = tPart.split(':');
+  const hh = parseInt(hhStr, 10);
+  const candidate24 = new Date(`${yyyy}-${mm}-${dd}T${hhStr}:${minStr}:${secStr}+03:00`);
+  if (hh >= 1 && hh <= 11 && Date.now() - candidate24.getTime() > 10 * 60 * 60 * 1000) {
+    const pmHour = String(hh + 12).padStart(2, '0');
+    return new Date(`${yyyy}-${mm}-${dd}T${pmHour}:${minStr}:${secStr}+03:00`);
+  }
+  return candidate24;
+}
+
+async function fetchWithRetry(url: string): Promise<Response> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7500);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html,application/pdf,*/*' },
+      });
+      if (res.status < 500 || attempt === 1) return res;
+    } catch (err) {
+      if (attempt === 1) throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  throw new Error('UNREACHABLE');
+}
+
+export async function fetchOfficialReceipt(provider: string, txnRef: string): Promise<ReceiptLookupOutcome> {
   try {
     if (provider === 'telebirr') {
-      const res = await fetch(`${TELEBIRR_RECEIPT_BASE}${encodeURIComponent(txnRef)}`, {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html' },
-      });
-      if (!res.ok) return null;
-      const text = stripHtmlToText(await res.text());
+      const res = await fetchWithRetry(`${TELEBIRR_RECEIPT_BASE}${encodeURIComponent(txnRef)}`);
+      if (res.status >= 500) return { receipt: null, providerUnavailable: true };
+      if (!res.ok) return { receipt: null, providerUnavailable: false };
 
-      // Matches Telebirr table row: "<TXN_REF> 22-12-2026 11:41:37 5 Birr"
+      const text = stripHtmlToText(await res.text());
       const escapedRef = txnRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const rowMatch = text.match(
         new RegExp(`${escapedRef}\\s+(\\d{2}-\\d{2}-\\d{4}\\s+\\d{2}:\\d{2}:\\d{2})\\s+([\\d,]+(?:\\.\\d{1,2})?)\\s*Birr`, 'i')
       );
-      if (!rowMatch) return null;
+      if (!rowMatch) return { receipt: null, providerUnavailable: false };
 
       const receiverMatch = text.match(/Credited\s*Party\s*name\s+([A-Za-z\u1200-\u137F\s]{3,80}?)(?=\s+የገንዘብ|\s+Credited|\s+Transaction|$)/i);
       const accountMatch = text.match(/Credited\s*Party\s*account\s*no\s+([0-9*]{6,20})/i);
 
-      const [dPart, tPart] = rowMatch[1].split(/\s+/);
-      const [dd, mm, yyyy] = dPart.split('-');
-      const paidAt = new Date(`${yyyy}-${mm}-${dd}T${tPart}+03:00`);
-
       return {
-        amount: parseFloat(rowMatch[2].replace(/,/g, '')),
-        receiverName: receiverMatch?.[1]?.trim(),
-        receiverAccount: accountMatch?.[1]?.trim(),
-        paidAt,
+        receipt: {
+          amount: parseFloat(rowMatch[2].replace(/,/g, '')),
+          receiverName: receiverMatch?.[1]?.trim(),
+          receiverAccount: accountMatch?.[1]?.trim(),
+          paidAt: parseAddisReceiptDate(rowMatch[1]),
+        },
+        providerUnavailable: false,
       };
     }
 
     if (provider === 'cbe') {
-      const res = await fetch(`${CBE_RECEIPT_BASE}${encodeURIComponent(txnRef)}`, {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-      });
-      if (!res.ok) return null;
-      const text = stripHtmlToText(await res.text());
-      const amountMatch = text.match(/Transferred\s*Amount\s+([\d,]+(?:\.\d{1,2})?)\s*ETB/i);
-      const receiverMatch = text.match(/Receiver\s+([A-Za-z\u1200-\u137F\s]{3,80}?)(?=\s+Receiver\s*Account|\s+Payment|$)/i);
-      const accountMatch = text.match(/Receiver\s*Account\s+([0-9*]{8,20})/i);
-      if (!amountMatch) return null;
+      const res = await fetchWithRetry(`${CBE_RECEIPT_BASE}${encodeURIComponent(txnRef)}`);
+      if (res.status >= 500) return { receipt: null, providerUnavailable: true };
+      if (!res.ok) return { receipt: null, providerUnavailable: false };
+
+      const rawText = stripHtmlToText(await res.text());
+      const amountMatch = rawText.match(/(?:Transferred\s*Amount|Amount)\s*:?\s*([\d,]+(?:\.\d{1,2})?)\s*ETB/i);
+      const receiverMatch = rawText.match(/Receiver\s*:?\s*([A-Za-z\u1200-\u137F\s]{3,80}?)(?=\s+Receiver\s*Account|\s+Account|\s+Payment|$)/i);
+      const accountMatch = rawText.match(/Receiver\s*Account\s*:?\s*([0-9*]{8,20})/i);
+      if (!amountMatch) return { receipt: null, providerUnavailable: false };
 
       return {
-        amount: parseFloat(amountMatch[1].replace(/,/g, '')),
-        receiverName: receiverMatch?.[1]?.trim(),
-        receiverAccount: accountMatch?.[1]?.trim(),
-        paidAt: new Date(),
+        receipt: {
+          amount: parseFloat(amountMatch[1].replace(/,/g, '')),
+          receiverName: receiverMatch?.[1]?.trim(),
+          receiverAccount: accountMatch?.[1]?.trim(),
+          paidAt: new Date(),
+        },
+        providerUnavailable: false,
       };
     }
-    return null;
+
+    return { receipt: null, providerUnavailable: false };
   } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+    return { receipt: null, providerUnavailable: true };
   }
 }
 

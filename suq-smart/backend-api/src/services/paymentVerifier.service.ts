@@ -76,20 +76,32 @@ export async function verifyAndClaimTransaction(
       paidAmount = parseFloat(row.amount);
       verifyMode = 'auto_sms';
     } else {
-      const receipt = await fetchOfficialReceipt(provider, txnRef);
-      if (!receipt || !Number.isFinite(receipt.amount) || receipt.amount <= 0) {
+      const lookup = await fetchOfficialReceipt(provider, txnRef);
+      const parsedSms = input.smsText ? parseInboundSms(provider === 'cbe' ? 'cbe' : '127', input.smsText) : null;
+
+      if (lookup.receipt && Number.isFinite(lookup.receipt.amount) && lookup.receipt.amount > 0) {
+        assertFreshReceipt(lookup.receipt.paidAt);
+        const expectedName = provider === 'cbe' ? (shop.cbe_account_name || shop.owner_name) : shop.owner_name;
+        const expectedAccount = provider === 'cbe' ? shop.cbe_account : shop.owner_phone;
+        if (!matchesReceiverName(expectedName, lookup.receipt.receiverName) || !matchesMaskedAccount(expectedAccount, lookup.receipt.receiverAccount)) {
+          throw new AppError(403, 'RECEIVER_MISMATCH', 'Payment receiver does not match this shop owner account');
+        }
+        paidAmount = lookup.receipt.amount;
+        verifyMode = 'receipt_lookup';
+        senderPhone = lookup.receipt.senderPhone ?? null;
+      } else if (parsedSms && parsedSms.txnRef === txnRef) {
+        paidAmount = parsedSms.amount;
+        verifyMode = 'auto_sms';
+        senderPhone = parsedSms.senderPhone ?? null;
+      } else if (lookup.providerUnavailable) {
+        throw new AppError(
+          503,
+          'PROVIDER_TIMEOUT',
+          `${provider.toUpperCase()} receipt server is timing out (504). Paste the SMS received on your phone or use Manual Override.`
+        );
+      } else {
         throw new AppError(400, 'RECEIPT_NOT_VERIFIED', 'Could not verify Transaction ID from official provider receipt');
       }
-      assertFreshReceipt(receipt.paidAt);
-
-      const expectedName = provider === 'cbe' ? (shop.cbe_account_name || shop.owner_name) : shop.owner_name;
-      const expectedAccount = provider === 'cbe' ? shop.cbe_account : shop.owner_phone;
-      if (!matchesReceiverName(expectedName, receipt.receiverName) || !matchesMaskedAccount(expectedAccount, receipt.receiverAccount)) {
-        throw new AppError(403, 'RECEIVER_MISMATCH', 'Payment receiver does not match this shop owner account');
-      }
-      paidAmount = receipt.amount;
-      verifyMode = 'receipt_lookup';
-      senderPhone = receipt.senderPhone ?? null;
     }
 
     const diff = Number((input.expectedAmount - paidAmount).toFixed(2));

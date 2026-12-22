@@ -126,7 +126,6 @@
 // }
 
 
-
 'use client';
 
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
@@ -189,7 +188,7 @@ export function DigitalVerifyDrawer({ lang, role = 'owner', amount, onSuccess, o
     return () => { active = false; window.clearInterval(timer); };
   }, [isOnline]);
 
-  const verifyAgainstBackend = async (prov: string, txnRef: string) => {
+  const verifyAgainstBackend = async (prov: string, txnRef: string, smsText?: string) => {
     setBusy(true);
     setRefErr(null);
     try {
@@ -197,7 +196,7 @@ export function DigitalVerifyDrawer({ lang, role = 'owner', amount, onSuccess, o
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ provider: prov, txnRef, expectedAmount: amount, allowPartial: true }),
+        body: JSON.stringify({ provider: prov, txnRef, expectedAmount: amount, allowPartial: true, ...(smsText ? { smsText } : {}) }),
       });
       const data = (await res.json()) as {
         message?: string;
@@ -223,7 +222,7 @@ export function DigitalVerifyDrawer({ lang, role = 'owner', amount, onSuccess, o
     const parsed = parsePaymentSMS(senderKey, refInput);
     if (parsed) {
       if (toCents(parsed.amount) !== toCents(amount)) { setRefErr(copy.amountMismatchErr); return; }
-      await verifyAgainstBackend(parsed.provider, parsed.txnRef);
+      await verifyAgainstBackend(parsed.provider, parsed.txnRef, refInput.trim());
       return;
     }
     const validRef = extractTxnRef(refInput);

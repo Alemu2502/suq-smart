@@ -1,4 +1,3 @@
--- 0007_payment_verification_engine.sql
 -- Adds shop receiver account fields + pre-checkout Auto-SMS buffering cleanly.
 
 ALTER TABLE shops
