@@ -135,6 +135,17 @@ export interface ReceiptLookupOutcome {
   providerUnavailable: boolean;
 }
 
+export interface ParsedPaymentSmsDetail {
+  provider: string;
+  txnRef: string;
+  amount: number;
+  direction: 'incoming' | 'outgoing';
+  receiverName?: string;
+  receiverAccount?: string;
+  senderPhone?: string;
+  paidAt?: Date;
+}
+
 const MAX_RECEIPT_AGE_MS = 30 * 60 * 1000;
 const OFFICIAL_SMS_SENDERS = new Set(['127', 'telebirr', 'cbe', 'cbebirr', 'mpesa', 'awashbank']);
 const TELEBIRR_RECEIPT_BASE = ['https://', 'transactioninfo.ethiotelecom.et', '/receipt/'].join('');
@@ -159,7 +170,9 @@ export function normalizeProvider(raw: string): string {
 }
 
 export function normalizeTxnRef(raw: string): string {
-  return raw.trim().toUpperCase().replace(/^SYS-/, '');
+  const trimmed = raw.trim();
+  const urlRef = trimmed.match(/(?:\/receipt\/|[?&]id=)([A-Z0-9]{8,20})/i)?.[1];
+  return (urlRef ?? trimmed).toUpperCase().replace(/^SYS-/, '');
 }
 
 export function matchesMaskedAccount(fullAccount: string | null, receiptMasked: string | undefined): boolean {
@@ -188,8 +201,8 @@ export function assertFreshReceipt(paidAt: Date): void {
 }
 
 function parseAddisReceiptDate(dateStr: string): Date {
-  const [dPart, tPart] = dateStr.split(/\s+/);
-  const [dd, mm, yyyy] = dPart.split('-');
+  const [dPart, tPart] = dateStr.trim().split(/\s+/);
+  const [dd, mm, yyyy] = dPart.replace(/\//g, '-').split('-');
   const [hhStr, minStr, secStr] = tPart.split(':');
   const hh = parseInt(hhStr, 10);
   const candidate24 = new Date(`${yyyy}-${mm}-${dd}T${hhStr}:${minStr}:${secStr}+03:00`);
@@ -276,18 +289,32 @@ export async function fetchOfficialReceipt(provider: string, txnRef: string): Pr
   }
 }
 
-export function parseInboundSms(sender: string, body: string) {
+export function parseInboundSms(sender: string, rawBody: string): ParsedPaymentSmsDetail | null {
   const normSender = sender.trim().toLowerCase();
   if (!OFFICIAL_SMS_SENDERS.has(normSender)) return null;
 
-  const amountMatch = body.match(/(?:received|Credited)\s+(?:with\s+)?ETB\s+([\d,]+(?:\.\d{1,2})?)/i);
-  const refMatch = body.match(/(?:transaction\s+(?:number|ID)\s+is|Ref\s*No[.:\s]*|Txn\s*ID[.:\s]*|^)([A-Z0-9]{8,18})(?:\s+Confirmed)?/i);
+  const body = rawBody.trim().replace(/\s+/g, ' ');
+  const amountMatch = body.match(/(?:received|transferred|Credited\s+with|Debited\s+with)\s+ETB\s+([\d,]+(?:\.\d{1,2})?)/i);
+  const refMatch = body.match(/(?:transaction\s+(?:number|ID)\s+is|Ref\s*No[.:\s]*|Txn\s*ID[.:\s]*|id=)\s*([A-Z0-9]{8,18})/i);
   if (!amountMatch || !refMatch) return null;
 
   const amount = parseFloat(amountMatch[1].replace(/,/g, ''));
   if (!Number.isFinite(amount) || amount <= 0) return null;
 
-  const phoneMatch = body.match(/from\s+(\+?251\d{9}|09\d{8})/i);
+  const isOutgoing = /(?:transferred|Debited\s+with)\s+ETB/i.test(body);
+  const toMatch = body.match(/(?:to|Transfer\s+to)\s+([A-Za-z\u1200-\u137F\s]{2,80}?)\s*\(([0-9*]{6,20})\)/i);
+  const fromPhoneMatch = body.match(/from\s+[^()]*\(?(\+?251[\d*]{7,10}|09[\d*]{6,8})\)?/i);
+  const dateMatch = body.match(/on\s+(\d{2}[/-]\d{2}[/-]\d{4}\s+\d{2}:\d{2}:\d{2})/i);
   const provider = normSender.startsWith('cbe') ? 'cbe' : normSender === 'mpesa' ? 'mpesa' : normSender === 'awashbank' ? 'awash' : 'telebirr';
-  return { provider, txnRef: refMatch[1].toUpperCase(), amount, senderPhone: phoneMatch?.[1] };
+
+  return {
+    provider,
+    txnRef: refMatch[1].toUpperCase(),
+    amount,
+    direction: isOutgoing ? 'outgoing' : 'incoming',
+    receiverName: toMatch?.[1]?.trim(),
+    receiverAccount: toMatch?.[2]?.trim(),
+    senderPhone: fromPhoneMatch?.[1],
+    paidAt: dateMatch ? parseAddisReceiptDate(dateMatch[1]) : undefined,
+  };
 }

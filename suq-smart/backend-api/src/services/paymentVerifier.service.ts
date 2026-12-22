@@ -78,11 +78,11 @@ export async function verifyAndClaimTransaction(
     } else {
       const lookup = await fetchOfficialReceipt(provider, txnRef);
       const parsedSms = input.smsText ? parseInboundSms(provider === 'cbe' ? 'cbe' : '127', input.smsText) : null;
+      const expectedName = provider === 'cbe' ? (shop.cbe_account_name || shop.owner_name) : shop.owner_name;
+      const expectedAccount = provider === 'cbe' ? shop.cbe_account : shop.owner_phone;
 
       if (lookup.receipt && Number.isFinite(lookup.receipt.amount) && lookup.receipt.amount > 0) {
         assertFreshReceipt(lookup.receipt.paidAt);
-        const expectedName = provider === 'cbe' ? (shop.cbe_account_name || shop.owner_name) : shop.owner_name;
-        const expectedAccount = provider === 'cbe' ? shop.cbe_account : shop.owner_phone;
         if (!matchesReceiverName(expectedName, lookup.receipt.receiverName) || !matchesMaskedAccount(expectedAccount, lookup.receipt.receiverAccount)) {
           throw new AppError(403, 'RECEIVER_MISMATCH', 'Payment receiver does not match this shop owner account');
         }
@@ -90,6 +90,12 @@ export async function verifyAndClaimTransaction(
         verifyMode = 'receipt_lookup';
         senderPhone = lookup.receipt.senderPhone ?? null;
       } else if (parsedSms && parsedSms.txnRef === txnRef) {
+        if (parsedSms.paidAt) assertFreshReceipt(parsedSms.paidAt);
+        if (parsedSms.direction === 'outgoing') {
+          if (!matchesReceiverName(expectedName, parsedSms.receiverName) || !matchesMaskedAccount(expectedAccount, parsedSms.receiverAccount)) {
+            throw new AppError(403, 'RECEIVER_MISMATCH', 'Customer SMS recipient does not match this shop owner');
+          }
+        }
         paidAmount = parsedSms.amount;
         verifyMode = 'auto_sms';
         senderPhone = parsedSms.senderPhone ?? null;
@@ -148,7 +154,9 @@ export async function ingestAutoSmsWebhook(
   input: SmsWebhookInput
 ) {
   const parsed = parseInboundSms(input.sender, input.body);
-  if (!parsed) throw new AppError(400, 'UNRECOGNIZED_SMS', 'Unrecognized official payment SMS');
+  if (!parsed || parsed.direction !== 'incoming') {
+    throw new AppError(400, 'UNRECOGNIZED_SMS', 'Unrecognized incoming official payment SMS');
+  }
 
   return withTransaction(databaseUrl, async (client: PoolClient) => {
     const shopRes = await client.query<{ webhook_secret: string | null }>(
